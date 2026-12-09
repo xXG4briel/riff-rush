@@ -9,6 +9,7 @@ export function menuScreen(app: AppContext): Screen {
     element: h(
       'section',
       { className: 'screen menu' },
+      h('img', { className: 'guitar', src: `${import.meta.env.BASE_URL}guitar.svg`, alt: '', width: 72, height: 72 }),
       h('h1', { className: 'logo', textContent: 'RIFF RUSH' }),
       h('p', { className: 'tagline', textContent: 'a five-fret rhythm game' }),
       button('Play', () => app.go.songSelect()),
@@ -17,6 +18,11 @@ export function menuScreen(app: AppContext): Screen {
       button('Calibration', () => app.go.calibration()),
       button('Controller', () => app.go.controller()),
       h('p', { className: 'hint', textContent: 'Frets A S D F G · Strum Enter / ↑ ↓ · Pause Esc' }),
+      h(
+        'p',
+        { className: 'hint' },
+        h('a', { href: 'https://github.com/xXG4briel/riff-rush', target: '_blank', rel: 'noopener noreferrer', textContent: 'Open source (MIT) · github.com/xXG4briel/riff-rush' }),
+      ),
     ),
   };
 }

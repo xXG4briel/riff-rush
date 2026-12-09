@@ -80,3 +80,7 @@ select, input[type='password'], input[type='text'] { font: inherit; color: var(-
 .split .hud.left { top: 16px; bottom: auto; }
 .split .hud.right { top: 48px; bottom: auto; right: auto; left: 50%; translate: -50% 0; }
 .split .countdown { width: 50%; }
+
+.guitar { width: 72px; height: 72px; margin-bottom: -8px; filter: drop-shadow(0 0 18px #8a2be2aa); }
+.menu .hint a { color: #d77bff; text-decoration: none; }
+.menu .hint a:hover, .menu .hint a:focus-visible { text-decoration: underline; }
