@@ -1,13 +1,37 @@
 // Rules of a 1x1 duel, independent of how the two browsers are connected.
 // Each player plays and judges locally; only progress travels over the wire.
-import { DIFFICULTIES, type Difficulty } from '../chart/types';
+import { DIFFICULTIES, type Difficulty, type Note } from '../chart/types';
 import type { Frame } from './mirror';
+import { MAX_SONG_BYTES } from './songpack';
 
 export const START_DELAY = 4;
 
+/**
+ * Which song the host picked. Audio never travels: the guest must own the same
+ * song, recognised by `hash` (the notes of the chosen difficulty), not by name.
+ */
+export interface SongRef {
+  name: string;
+  artist: string;
+  hash: string;
+  /** Bytes of the audio file when the host can send it to the guest. */
+  size?: number;
+}
+
 export interface Rules {
+  song: SongRef;
   difficulty: Difficulty;
   noStrum: boolean;
+}
+
+/** FNV-1a over the notes (time to the millisecond, and frets): equal charts give equal hashes. */
+export function chartHash(notes: readonly Note[]): string {
+  let hash = 0x811c9dc5;
+  for (const note of notes) {
+    const text = `${Math.round(note.time * 1000)}:${note.mask};`;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  }
+  return `${notes.length}-${hash.toString(16)}`;
 }
 
 export interface Progress {
@@ -29,6 +53,8 @@ export type Message =
   | ({ type: 'welcome' } & Rules)
   | { type: 'full' }
   | { type: 'ready' }
+  /** The guest asks the host to send the song. */
+  | { type: 'want' }
   | { type: 'start'; delay: number }
   | ({ type: 'progress' } & Progress)
   | ({ type: 'frame' } & Frame);
@@ -38,12 +64,18 @@ export interface Transport {
   onMessage(handler: (message: unknown, peer: string) => void): void;
   onPeerJoin(handler: (peer: string) => void): void;
   onPeerLeave(handler: (peer: string) => void): void;
+  /** The song file, sent apart from the small messages. Fraction goes from 0 to 1. */
+  sendSong(data: Blob, peer: string, onProgress: (fraction: number) => void): Promise<void>;
+  onSong(handler: (data: ArrayBuffer, peer: string) => void): void;
+  onSongProgress(handler: (fraction: number, peer: string) => void): void;
   /** Round trip in milliseconds. */
   ping(peer: string): Promise<number>;
   leave(): void;
 }
 
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200;
 
 const indices = (value: unknown): value is number[] =>
   Array.isArray(value) && value.length <= 5000 && value.every((v) => Number.isInteger(v) && v >= 0);
@@ -56,11 +88,26 @@ export function parseMessage(value: unknown): Message | null {
     case 'hello':
     case 'full':
     case 'ready':
+    case 'want':
       return { type: m.type };
-    case 'welcome':
-      return DIFFICULTIES.includes(m.difficulty as Difficulty) && typeof m.noStrum === 'boolean'
-        ? { type: 'welcome', difficulty: m.difficulty as Difficulty, noStrum: m.noStrum }
+    case 'welcome': {
+      const song = m.song as Record<string, unknown> | null;
+      return DIFFICULTIES.includes(m.difficulty as Difficulty) &&
+        typeof m.noStrum === 'boolean' &&
+        typeof song === 'object' &&
+        song !== null &&
+        text(song.name) &&
+        text(song.artist) &&
+        text(song.hash) &&
+        (song.size === undefined || (count(song.size) && song.size <= MAX_SONG_BYTES))
+        ? {
+            type: 'welcome',
+            difficulty: m.difficulty as Difficulty,
+            noStrum: m.noStrum,
+            song: { name: song.name, artist: song.artist, hash: song.hash, ...(song.size !== undefined && { size: song.size as number }) },
+          }
         : null;
+    }
     case 'start':
       return count(m.delay) && m.delay <= START_DELAY ? { type: 'start', delay: m.delay } : null;
     case 'progress':
@@ -136,6 +183,11 @@ export class Duel {
   onChange: () => void = () => {};
   /** Seconds until the song must start. */
   onStart: (delay: number) => void = () => {};
+  /** Host: the guest wants the song file. */
+  onWant: () => void = () => {};
+  /** Guest: the host's song arrived. */
+  onSong: (data: ArrayBuffer) => void = () => {};
+  onSongProgress: (fraction: number) => void = () => {};
   /** What the opponent is doing on their highway. */
   onFrame: (frame: Frame) => void = () => {};
   private closed = false;
@@ -150,6 +202,12 @@ export class Duel {
       if (!this.host && !this.opponent) this.send({ type: 'hello' }, peer);
     });
     transport.onPeerLeave((peer) => this.left(peer));
+    transport.onSong((data, peer) => {
+      if (!this.host && peer === this.opponent && !this.closed) this.onSong(data);
+    });
+    transport.onSongProgress((fraction, peer) => {
+      if (!this.host && peer === this.opponent && !this.closed) this.onSongProgress(fraction);
+    });
     transport.onMessage((data, peer) => {
       const message = parseMessage(data);
       if (message && !this.closed) this.receive(message, peer);
@@ -162,6 +220,17 @@ export class Duel {
     this.send({ type: 'ready' }, this.opponent);
     this.onChange();
     void this.startWhenBothReady();
+  }
+
+  /** Guest: ask the host for the song. */
+  request(): void {
+    if (this.opponent && !this.host && !this.closed) this.send({ type: 'want' }, this.opponent);
+  }
+
+  /** Host: send the song to the opponent. */
+  offer(song: Blob, onProgress: (fraction: number) => void): Promise<void> {
+    if (!this.opponent || !this.host || this.closed || this.started) return Promise.resolve();
+    return this.transport.sendSong(song, this.opponent, onProgress);
   }
 
   report(progress: Progress): void {
@@ -192,13 +261,16 @@ export class Duel {
     } else if (message.type === 'welcome') {
       if (this.host || this.opponent) return;
       this.opponent = peer;
-      this.rules = { difficulty: message.difficulty, noStrum: message.noStrum };
+      this.rules = { song: message.song, difficulty: message.difficulty, noStrum: message.noStrum };
     } else if (message.type === 'full') {
       if (this.host || this.opponent) return;
       this.full = true;
     } else {
       if (peer !== this.opponent) return;
-      if (message.type === 'ready') {
+      if (message.type === 'want') {
+        if (this.host && !this.started) this.onWant();
+        return;
+      } else if (message.type === 'ready') {
         this.opponentReady = true;
         void this.startWhenBothReady();
       } else if (message.type === 'start') {

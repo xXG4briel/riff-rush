@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { Duel, noProgress, outcome, parseMessage, START_DELAY, type Progress, type Rules, type Transport } from '../src/net/duel';
+import { chartHash, Duel, noProgress, outcome, parseMessage, START_DELAY, type Progress, type Rules, type Transport } from '../src/net/duel';
 import { inviteLink, newRoomId, parseInvite } from '../src/net/invite';
 import { StarPowerManager } from '../src/game/starpower';
 import { Mirror } from '../src/net/mirror';
+import { packSong, unpackSong } from '../src/net/songpack';
 
-const rules: Rules = { difficulty: 'Hard', noStrum: false };
+const rules: Rules = { song: { name: 'Song', artist: 'Band', hash: '3-abc' }, difficulty: 'Hard', noStrum: false };
 
 /** An in-memory room that delivers messages immediately. */
 function room() {
@@ -27,6 +28,9 @@ function room() {
           }
         });
       },
+      sendSong: async () => {},
+      onSong: () => {},
+      onSongProgress: () => {},
       ping: async () => 200,
       leave: () => {
         peers.delete(id);
@@ -161,5 +165,70 @@ describe('Mirror Star Power', () => {
     mirror.advance(1);
     mirror.advance(4);
     expect(mirror.starPower.active).toBe(false);
+  });
+});
+
+describe('song choice', () => {
+  const note = (time: number, mask: number) => ({ time, mask, duration: 0, beats: 0 });
+
+  it('recognises the same chart and tells different ones apart', () => {
+    const chart = [note(1, 1), note(1.5, 3)];
+    expect(chartHash(chart)).toBe(chartHash([note(1.0004, 1), note(1.5, 3)]));
+    expect(chartHash(chart)).not.toBe(chartHash([note(1, 1), note(1.5, 4)]));
+    expect(chartHash(chart)).not.toBe(chartHash([note(1, 1)]));
+  });
+
+  it('rejects a welcome without a valid song', () => {
+    const welcome = { type: 'welcome', difficulty: 'Hard', noStrum: false };
+    expect(parseMessage(welcome)).toBeNull();
+    expect(parseMessage({ ...welcome, song: { name: 'a', artist: 'b' } })).toBeNull();
+    expect(parseMessage({ ...welcome, song: { name: 'a'.repeat(500), artist: 'b', hash: 'c' } })).toBeNull();
+    expect(parseMessage({ ...welcome, song: rules.song })).toEqual({ ...welcome, song: rules.song });
+  });
+});
+
+describe('song transfer', () => {
+  const note = (time: number, mask: number) => ({ time, mask, duration: 0, beats: 0 });
+  const chart = {
+    resolution: 192,
+    offset: 0,
+    tempos: [{ tick: 0, bpm: 120 }],
+    timeSignatures: [{ tick: 0, numerator: 4, denominator: 4 }],
+    tracks: { Hard: [note(1, 1), note(1.5, 3)] },
+    phrases: { Hard: [{ id: 'p', startBeat: 0, endBeat: 4, start: 0, end: 2, noteIds: [0, 1] }] },
+  };
+  const bytes = async (blob: Blob) => blob.arrayBuffer();
+
+  it('survives the trip with chart and audio intact', async () => {
+    const audio = new Blob([new Uint8Array([1, 2, 3, 4])]);
+    const packed = unpackSong(await bytes(packSong({ name: 'N', artist: 'A', chart }, audio)));
+    expect(packed?.chart).toEqual(chart);
+    expect(packed?.name).toBe('N');
+    expect(new Uint8Array(await packed!.audio.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(chartHash(packed!.chart.tracks.Hard!)).toBe(chartHash(chart.tracks.Hard));
+  });
+
+  it('refuses malformed or hostile songs', async () => {
+    const audio = new Blob([new Uint8Array([1])]);
+    const pack = (c: unknown) => bytes(packSong({ name: 'N', artist: 'A', chart: c as typeof chart }, audio));
+    expect(unpackSong(new ArrayBuffer(2))).toBeNull();
+    expect(unpackSong(await pack({ ...chart, resolution: 'x' }))).toBeNull();
+    expect(unpackSong(await pack({ ...chart, tracks: { Hard: [note(2, 1), note(1, 1)] } }))).toBeNull();
+    expect(unpackSong(await pack({ ...chart, tracks: { Hard: [note(1, 99)] } }))).toBeNull();
+    expect(unpackSong(await pack({ ...chart, tracks: { Hard: [note(1, 1)] }, phrases: { Hard: [{ ...chart.phrases.Hard[0], noteIds: [5] }] } }))).toBeNull();
+    const lying = new Uint8Array(await pack(chart));
+    new DataView(lying.buffer).setUint32(0, 0xffffffff);
+    expect(unpackSong(lying.buffer)).toBeNull();
+  });
+
+  it('only the host answers a request for the song, and only before starting', async () => {
+    const { host, guest } = await pair();
+    let wanted = 0;
+    host.onWant = () => wanted++;
+    guest.onWant = () => wanted++;
+    guest.request();
+    host.request();
+    await settle();
+    expect(wanted).toBe(1);
   });
 });

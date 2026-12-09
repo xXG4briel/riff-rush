@@ -5,6 +5,7 @@ import { generateChart } from '../chart/auto';
 import { parseSongIni } from '../chart/ini';
 import { parseChart } from '../chart/parser';
 import type { Chart } from '../chart/types';
+import type { PackedSong } from '../net/songpack';
 
 export interface Song {
   id: string;
@@ -12,6 +13,8 @@ export interface Song {
   artist: string;
   chart: Chart;
   loadAudio(): Promise<AudioBuffer>;
+  /** The audio file as the player loaded it; absent for the built-in demo. Lets a duel host share the song. */
+  audioFile?: Blob;
 }
 
 export interface SongFile {
@@ -64,7 +67,13 @@ async function autoSong(path: string, fileName: string, file: Blob, step: (part:
     artist: `${rest.length ? first : 'Unknown artist'} · auto chart`,
     chart,
     loadAudio: () => decode(file),
+    audioFile: file,
   };
+}
+
+/** A song sent by a duel host: the chart and audio come from the other player. */
+export function receivedSong(packed: PackedSong, id: string): Song {
+  return { id, name: packed.name, artist: packed.artist, chart: packed.chart, loadAudio: () => decode(packed.audio), audioFile: packed.audio };
 }
 
 /**
@@ -136,6 +145,7 @@ export async function loadSongs(files: readonly SongFile[], onProgress?: (fracti
         artist: ini.artist ?? 'Unknown artist',
         chart,
         loadAudio: () => decode(audioFile),
+        audioFile,
       });
     } catch (error) {
       result.errors.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
