@@ -31,6 +31,8 @@ async function main(): Promise<void> {
     background: '#050505',
   });
   stage.append(pixi.canvas);
+  // Shown by CSS only on a phone held upright.
+  document.body.append(h('div', { className: 'rotate', role: 'status' }, h('div', { className: 'rotate-icon', textContent: '⟳' }), h('p', { textContent: 'Turn your phone sideways to play' })));
 
   const settings = loadSettings();
   const input = new Input(() => settings.gamepad);

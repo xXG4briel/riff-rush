@@ -3,7 +3,7 @@ import { ACTIONS, isActive, type Action, type GamepadMapping, type PadState } fr
 export interface ActionEvent {
   action: Action;
   down: boolean;
-  source: 'key' | 'pad';
+  source: 'key' | 'pad' | 'touch';
 }
 
 const KEYS: Record<string, Action> = {
@@ -56,6 +56,11 @@ export class Input {
       else this.padHeld.delete(action);
       this.emit({ action, down, source: 'pad' });
     }
+  }
+
+  /** On-screen buttons come in here. */
+  press(action: Action, down: boolean, source: ActionEvent['source']): void {
+    this.emit({ action, down, source });
   }
 
   private onKey(event: KeyboardEvent, down: boolean): void {

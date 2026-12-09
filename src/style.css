@@ -84,3 +84,56 @@ select, input[type='password'], input[type='text'] { font: inherit; color: var(-
 .guitar { width: 72px; height: 72px; margin-bottom: -8px; filter: drop-shadow(0 0 18px #8a2be2aa); }
 .menu .hint a { color: #d77bff; text-decoration: none; }
 .menu .hint a:hover, .menu .hint a:focus-visible { text-decoration: underline; }
+
+/* Touch: no zoom, no text selection, no browser gestures over the game. */
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+.game.touch, .touchpad { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+
+.touchpad { --fret: clamp(38px, min(15vh, calc((50vw - 42vh - 52px) / 3)), 76px); position: absolute; inset: 0; pointer-events: none; z-index: 5; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.touchpad .side { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: clamp(6px, 1.2vw, 14px); }
+.touchpad .left { left: max(14px, env(safe-area-inset-left)); }
+.touchpad .right { right: max(14px, env(safe-area-inset-right)); flex-wrap: wrap; justify-content: flex-end; max-width: 46vw; }
+/* Staggered like the thumbs rest. */
+.touchpad .f1 { margin-bottom: calc(var(--fret) * 0.3); }
+.touchpad .f2 { margin-bottom: calc(var(--fret) * 0.6); }
+.touchpad .f4 { margin-bottom: calc(var(--fret) * 0.3); }
+/* Smoked glass: translucent black, a colored rim and a soft glow. */
+.touchpad .pad { --c: #fff; pointer-events: auto; touch-action: none; padding: 0; cursor: default; font: 700 clamp(15px, 3.4vh, 22px) var(--heading); letter-spacing: 0.04em; color: var(--c); text-shadow: 0 0 8px var(--c);
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%), rgb(0 0 0 / 0.55);
+  border: 2px solid color-mix(in srgb, var(--c) 85%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 45%, transparent), inset 0 0 14px color-mix(in srgb, var(--c) 28%, transparent), 0 6px 10px rgb(0 0 0 / 0.6);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); transition: background 0.06s, box-shadow 0.06s, transform 0.06s; }
+.touchpad .pad.held { transform: scale(0.94); color: #fff; background: radial-gradient(circle, color-mix(in srgb, var(--c) 70%, transparent), color-mix(in srgb, var(--c) 30%, transparent)), rgb(0 0 0 / 0.5); box-shadow: 0 0 30px var(--c), inset 0 0 18px color-mix(in srgb, var(--c) 60%, transparent); }
+.touchpad .fret { width: var(--fret); height: var(--fret); border-radius: 50%; }
+.touchpad .strum { --c: #e9e0f5; width: 100%; height: clamp(38px, 10vh, 52px); border-radius: 14px; }
+.touchpad .power-btn { --c: #00f0ff; width: clamp(38px, 10vh, 50px); height: clamp(38px, 10vh, 50px); border-radius: 50%; }
+.touchpad .pause-btn { --c: #c9c0d8; position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 32px; border-radius: 8px; font-size: 12px; }
+
+/* The HUD moves to the top so the thumbs never cover it. */
+.game.touch .hud { bottom: auto; top: 14px; }
+.game.touch .hud.left { left: max(14px, env(safe-area-inset-left)); font-size: 14px; }
+.game.touch .score { font-size: 26px; }
+.game.touch .multiplier { font-size: 22px; }
+.game.touch .hud.right { right: max(64px, env(safe-area-inset-right)); }
+.game.touch.split .hud.left { top: 14px; }
+.game.touch.split .hud.right { right: auto; top: 44px; }
+.game.touch .power-hint { display: none; }
+
+/* A phone held upright cannot show the highway: ask for a rotation. */
+.rotate { display: none; }
+@media (pointer: coarse) and (orientation: portrait) {
+  .rotate { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #0b0414; text-align: center; font: 500 20px var(--heading); text-transform: uppercase; letter-spacing: 0.1em; color: #d8c8f0; }
+  .rotate-icon { font-size: 72px; color: #ff2d95; text-shadow: 0 0 24px #ff2d95; animation: turn 2s ease-in-out infinite; }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 70%, 100% { transform: rotate(-90deg); } }
+}
+/* Short landscape screens: menus must fit without scrolling forever. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .menu { gap: 6px; padding: 8px; }
+  .guitar { width: 44px; height: 44px; }
+  .logo { font-size: 40px; }
+  .tagline, .menu .hint:not(:has(a)) { display: none; }
+  .menu button { padding: 8px 18px; }
+  .menu { padding: 4px; }
+  .panel { padding: 14px; }
+  .songs { max-height: 30vh; }
+}

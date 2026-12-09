@@ -9,6 +9,7 @@ import { Mirror, MIRROR_DELAY } from '../net/mirror';
 import type { Song } from '../songs/library';
 import { button, h } from './dom';
 import { duelResultScreen } from './duel';
+import { createTouchpad, isTouchDevice } from './touchpad';
 import { gauge } from './gauge';
 import type { AppContext, Screen } from './screen';
 
@@ -89,6 +90,12 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     versus,
     pauseMenu,
   );
+  // Phones and tablets: on-screen frets, with the HUD moved out of their way.
+  const touchpad = isTouchDevice() ? createTouchpad(app.input, { strum: !(match?.duel.rules?.noStrum ?? app.settings.noStrum) }) : null;
+  if (touchpad) {
+    element.classList.add('touch');
+    element.append(touchpad.element);
+  }
 
   const heldFrets = () => app.heldFrets();
 
@@ -101,6 +108,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     }
     const open = match ? pauseMenu.hidden : session.paused;
     pauseMenu.hidden = !open;
+    if (open) touchpad?.release();
     app.input.capture = !open;
     if (open) pauseMenu.querySelector('button')?.focus();
     else (document.activeElement as HTMLElement | null)?.blur();

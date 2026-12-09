@@ -2,6 +2,7 @@ import { unlockAudio, setVolume } from '../audio/engine';
 import { DIFFICULTIES } from '../chart/types';
 import { filesFromInput, loadSongs, type SongFile } from '../songs/library';
 import { button, h } from './dom';
+import { isTouchDevice } from './touchpad';
 import type { AppContext, Screen } from './screen';
 
 export function menuScreen(app: AppContext): Screen {
@@ -17,6 +18,7 @@ export function menuScreen(app: AppContext): Screen {
       button('Settings', () => app.go.settings()),
       button('Calibration', () => app.go.calibration()),
       button('Controller', () => app.go.controller()),
+      ...(isTouchDevice() && document.fullscreenEnabled ? [button('Fullscreen', () => void goLandscape())] : []),
       h('p', { className: 'hint', textContent: 'Frets A S D F G · Strum Enter / ↑ ↓ · Pause Esc' }),
       h(
         'p',
@@ -25,6 +27,16 @@ export function menuScreen(app: AppContext): Screen {
       ),
     ),
   };
+}
+
+/** Fullscreen hides the browser bars; on Android it also lets us lock the screen on its side. */
+async function goLandscape(): Promise<void> {
+  try {
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+  } catch {
+    // Not supported (iOS Safari): rotating the phone by hand still works.
+  }
 }
 
 /** While songs are being read, the song list shows this progress bar. */
