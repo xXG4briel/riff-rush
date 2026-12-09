@@ -13,7 +13,7 @@ export interface Settings {
 const KEY = 'riff-rush:settings';
 
 export function defaultSettings(): Settings {
-  return { noStrum: false, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING } };
+  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING } };
 }
 
 export function loadSettings(): Settings {
