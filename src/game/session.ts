@@ -1,3 +1,4 @@
+import { loadApplause } from '../audio/applause';
 import { boo, loadBoo } from '../audio/boo';
 import { audioContext, SongPlayer } from '../audio/engine';
 import type { Note } from '../chart/types';
@@ -28,6 +29,7 @@ export class Session {
     starPower?: StarPowerManager,
   ) {
     void loadBoo();
+    void loadApplause();
     this.judge = new Judge(notes, noStrum, starPower);
     this.player = new SongPlayer(buffer);
     const lastNoteEnd = notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0);

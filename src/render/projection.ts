@@ -1,4 +1,4 @@
-const DEPTH = 3;
+export const DEPTH = 3;
 
 export interface Layout {
   width: number;

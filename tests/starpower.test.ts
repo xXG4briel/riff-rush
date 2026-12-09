@@ -113,13 +113,13 @@ describe('StarPowerManager', () => {
   });
 
   it('drains by beats and switches off when empty', () => {
-    // 4 phrases = a full bar = 32 beats = 16 s at 120 BPM.
+    // 4 phrases = a full bar = 16 beats = 8 s at 120 BPM.
     const manager = charged(4);
     manager.activate(10);
-    manager.update(18);
+    manager.update(14);
     expect(manager.energy.value).toBeCloseTo(0.5);
     expect(manager.active).toBe(true);
-    manager.update(26.1);
+    manager.update(18.1);
     expect(manager.energy.value).toBe(0);
     expect(manager.active).toBe(false);
     expect(manager.scoreMultiplier(4)).toBe(4);
@@ -133,8 +133,20 @@ describe('StarPowerManager', () => {
     manager.noteHit(1);
     manager.activate(0);
     manager.update(4);
-    // 4 s at 240 BPM = 16 beats = half a bar.
+    // 4 s at 240 BPM = 16 beats = a full bar.
     expect(manager.energy.value).toBeCloseTo(0);
+  });
+
+  it('gets no energy from phrases completed while it is on, so it always ends', () => {
+    const manager = new StarPowerManager([phrase('a', [0]), phrase('b', [1]), phrase('c', [2]), phrase('d', [3])], beats);
+    manager.noteHit(0);
+    manager.noteHit(1);
+    manager.activate(0);
+    manager.noteHit(2);
+    manager.noteHit(3);
+    expect(manager.energy.value).toBe(0.5);
+    manager.update(100);
+    expect(manager.active).toBe(false);
   });
 
   it('is configurable', () => {
@@ -153,12 +165,14 @@ describe('Judge with Star Power', () => {
     for (let i = 0; i < 4; i++) play(judge, i);
     expect(judge.drainEvents().filter((e) => e.type === 'phrase')).toHaveLength(2);
     expect(judge.multiplier).toBe(1);
-    expect(judge.activatePower(track[3]!.time)).toBe(true);
-    expect(judge.multiplier).toBe(2);
-    for (let i = 4; i < 14; i++) play(judge, i);
-    // The combo reached 10: x2 becomes x4 while Star Power lasts.
+    // Full energy is not enough: Star Power only switches on at 4x.
+    expect(judge.activatePower(track[3]!.time)).toBe(false);
+    for (let i = 4; i < 30; i++) play(judge, i);
     expect(judge.multiplier).toBe(4);
-    judge.update(track[3]!.time + 17);
+    expect(judge.activatePower(track[29]!.time)).toBe(true);
+    // x4 becomes x8 while Star Power lasts.
+    expect(judge.multiplier).toBe(8);
+    judge.update(track[29]!.time + 17);
     expect(manager.active).toBe(false);
   });
 

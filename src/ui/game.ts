@@ -11,10 +11,17 @@ import { button, h } from './dom';
 import { duelResultScreen } from './duel';
 import { createTouchpad, isTouchDevice } from './touchpad';
 import { gauge } from './gauge';
+import { applause } from '../audio/applause';
+import { WAVE_END } from '../render/highway';
+import { layoutFor } from '../render/projection';
+import { LampCharge, lamps, lampsLit, levelsFor, starLevels } from './lamps';
 import type { AppContext, Screen } from './screen';
+
+const NONE = [0, 0, 0, 0];
 
 function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, session: Session): Screen {
   const { judge } = session;
+  if (!judge.failed) applause();
   const stat = (label: string, value: string) => h('div', { className: 'row' }, h('span', { textContent: label }), h('strong', { textContent: value }));
   return {
     element: h(
@@ -61,9 +68,13 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const score = h('div', { className: 'score', textContent: '0' });
   const multiplier = h('div', { className: 'multiplier' });
   const combo = h('div');
-  const powerFill = h('div');
   const powerHint = h('div', { className: 'power-hint' });
-  const power = h('div', { className: 'power' }, powerFill);
+  const bulbs = lamps('row');
+  const railBulbs = lamps('rail');
+  const charge = new LampCharge();
+  /** Star Power energy when it was switched on: the bulbs start full and empty as it drains from there. */
+  let energyAtStart = 1;
+  let wasPowered = false;
   const accuracy = h('div');
   const meter = gauge();
   const progressFill = h('div');
@@ -84,12 +95,21 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     'section',
     { className: match ? 'screen game split' : 'screen game' },
     h('div', { className: 'progress' }, progressFill),
-    h('div', { className: 'hud left' }, score, multiplier, combo, accuracy, power, powerHint),
-    h('div', { className: 'hud right' }, h('span', { textContent: 'ROCK METER' }), meter.element),
+    h(
+      'div',
+      { className: 'hud left' },
+      h('div', { className: 'dial' }, bulbs.element, meter.element),
+      h('div', { className: 'panel-score' }, score, h('div', { className: 'row' }, multiplier, accuracy)),
+      h('div', { className: 'panel-streak' }, h('span', { textContent: 'Streak' }), combo),
+      powerHint,
+    ),
+    railBulbs.element,
     center,
     versus,
     pauseMenu,
   );
+  // The rail bulbs follow the perspective of the neck, so they are placed again whenever the screen changes size.
+  new ResizeObserver(() => railBulbs.place(layoutFor(element.clientWidth, element.clientHeight))).observe(element);
   // Phones and tablets: on-screen frets, with the HUD moved out of their way.
   const touchpad = isTouchDevice() ? createTouchpad(app.input, { strum: !(match?.duel.rules?.noStrum ?? app.settings.noStrum) }) : null;
   if (touchpad) {
@@ -188,11 +208,18 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       if (!session) return;
       const events = session.update();
       events.forEach(show);
+      for (const e of events) {
+        if (e.type === 'hit') charge.hit();
+        else if (e.type === 'miss' || e.type === 'overstrum') charge.mistake();
+      }
       const { judge, time } = session;
 
       // The opening animation takes the whole lead-in, so the song starts when it ends.
       const intro = (at: number) => (at < 0 && session!.leadIn > 0 ? Math.min(1, Math.max(0, (at + session!.leadIn) / session!.leadIn)) : undefined);
       const powered = starPower.active;
+      // The lamps and the panel on the left wait for the wave over the fret buttons to finish.
+      const waiting = intro(time);
+      element.classList.toggle('intro', waiting !== undefined && waiting < WAVE_END);
       app.highway.draw({
         judge,
         time,
@@ -203,12 +230,23 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         intro: intro(time),
       });
       element.classList.toggle('powered', powered);
-      powerFill.style.width = `${starPower.energy.value * 100}%`;
-      power.classList.toggle('ready', starPower.canActivate);
-      setText(powerHint, powered ? 'Star Power!' : starPower.canActivate ? 'Star Power ready: press Space' : '');
+      const lit = lampsLit(charge.value);
+      // Star Power on: the bulbs turn cyan and show its energy, going out as it drains. Off: they show the streak, purple past 4x.
+      if (powered && !wasPowered) energyAtStart = Math.max(starPower.energy.value, 0.01);
+      wasPowered = powered;
+      if (powered) {
+        const star = starLevels(starPower.energy.value / energyAtStart);
+        bulbs.set(star.row, NONE, true);
+        railBulbs.set(star.rail, NONE, true);
+      } else {
+        bulbs.set(levelsFor('row', lit.row), lit.rowViolet, false);
+        railBulbs.set(levelsFor('rail', lit.rail), lit.railViolet, false);
+      }
+      setText(powerHint, powered ? 'Star Power!' : judge.canActivatePower ? 'Star Power ready: press Space' : starPower.canActivate ? 'Star Power: reach 4x' : starPower.energy.value > 0 ? `Star Power ${Math.round(starPower.energy.value * 100)}%` : '');
       setText(score, String(judge.totalScore));
-      setText(multiplier, `${judge.multiplier}x`);
-      setText(combo, `Combo ${judge.combo}`);
+      // Nothing is shown until the first bonus: 1x is just the base score.
+      setText(multiplier, judge.multiplier >= 2 ? `${judge.multiplier}x` : '');
+      setText(combo, String(judge.combo));
       setText(accuracy, `${judge.accuracy.toFixed(0)}%`);
       setText(center, !session.paused && session.countdown > 0 ? String(session.countdown) : '');
       meter.set(judge.meter);

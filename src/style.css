@@ -57,17 +57,39 @@ button:disabled { opacity: 0.3; cursor: default; }
 .game .progress { position: absolute; inset: 0 0 auto 0; height: 5px; background: var(--raised); }
 .game .progress div { height: 100%; background: var(--accent); }
 .hud { position: absolute; bottom: 24px; font-family: var(--heading); text-transform: uppercase; text-shadow: 0 2px 4px #000; }
-.hud.left { left: 24px; display: grid; gap: 2px; font-size: 18px; }
-.hud.right { right: 24px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
-.score { font-size: 40px; font-weight: 700; color: var(--amber); }
+.hud.left { left: 24px; display: flex; flex-direction: column; gap: 6px; width: clamp(190px, 21vw, 260px); font-size: 18px; }
+.score { font-size: 38px; text-align: right; font-weight: 700; color: var(--amber); }
 .multiplier { font-size: 32px; font-weight: 700; }
-.power { width: clamp(130px, 16vw, 220px); height: 10px; margin-top: 4px; border: 1px solid #0d8da0; background: #04141a; }
-.power div { height: 100%; width: 0; background: #00f0ff; box-shadow: 0 0 8px #00f0ff; }
-.power.ready { animation: power-ready 0.7s ease-in-out infinite alternate; }
 .power-hint { min-height: 1.2em; font-size: 13px; color: #00f0ff; text-shadow: 0 0 8px #00f0ff; }
 .powered .multiplier { color: #00f0ff; text-shadow: 0 0 12px #00f0ff; }
-@keyframes power-ready { from { box-shadow: 0 0 0 #00f0ff; } to { box-shadow: 0 0 14px #00f0ff; } }
-.gauge { width: clamp(130px, 16vw, 220px); }
+.game .hud, .game .lamps.rail { transition: opacity 0.5s ease-out; }
+.game.intro .hud, .game.intro .lamps.rail { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .game .hud, .game .lamps.rail { transition: none; } }
+.dial { position: relative; display: flex; flex-direction: column; align-items: center; width: 70%; margin: 0 auto; }
+.gauge { width: 100%; }
+.lamps { display: flex; z-index: 1; }
+.lamps.row { gap: 4px; margin-bottom: -8px; }
+.lamps.rail { position: absolute; inset: 0; pointer-events: none; }
+.split .lamps.rail { display: none; }
+.lamp { --level: 0; --violet: 0; --glow: #ffb938; --halo: color-mix(in srgb, #c9a0ff calc(var(--violet) * 100%), var(--glow)); display: block; width: 22px; height: 36px; filter: drop-shadow(0 0 calc(var(--level) * 9px) var(--halo)); transition: filter 0.15s var(--delay, 0ms); }
+.lamps.rail .lamp { --s: 1; position: absolute; width: 42px; height: 70px; transform-origin: 0 0; transform: scale(var(--s)) rotate(90deg) translate(-21px, -70px); }
+.lamps.rail .lamp::before { content: ''; position: absolute; left: 50%; bottom: -12px; width: 5px; height: 18px; translate: -50% 0; background: linear-gradient(90deg, #3a3d44, #9aa0aa, #3a3d44); }
+.lamp svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lamp .glass { fill: color-mix(in srgb, #c9a0ff calc(var(--violet) * 100%), color-mix(in srgb, var(--glow) calc(var(--level) * 85%), #1a1610)); stroke: #7d8a90; stroke-width: 1; transition: fill 0.15s var(--delay, 0ms); }
+.lamp .filament { fill: none; stroke: color-mix(in srgb, #fff3c4 calc(var(--level) * 100%), #4a4f55); stroke-width: 1.3; stroke-linecap: round; transition: stroke 0.15s var(--delay, 0ms); }
+.lamp .shine { fill: none; stroke: #fff; stroke-opacity: 0.5; stroke-width: 1.4; stroke-linecap: round; }
+.lamp .base { fill: #8a8f98; stroke: #3a3d44; stroke-width: 0.6; }
+.lamp .tip { fill: #2b2d33; }
+.lamps.active .lamp { --glow: #00f0ff; }
+.lamps.active .lamp .filament { stroke: color-mix(in srgb, #e6ffff calc(var(--level) * 100%), #4a4f55); }
+.panel-score, .panel-streak { padding: 6px 12px; border: 3px solid #2a2a32; border-radius: 6px; background: #08080a; box-shadow: inset 0 0 8px #000; }
+.panel-score .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.panel-streak { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); }
+.panel-streak div { color: var(--amber); font-size: 24px; font-weight: 700; }
+.gauge-needle { transform-origin: 100px 100px; transition: transform 0.18s ease-out; }
+.gauge.danger .gauge-frame { animation: gauge-danger 0.5s ease-in-out infinite alternate; }
+@keyframes gauge-danger { from { stroke: #5a5a64; } to { stroke: #ff2d55; } }
+@media (prefers-reduced-motion: reduce) { .gauge-needle { transition: none; } .gauge.danger .gauge-frame { animation: none; stroke: #ff2d55; } }
 .loading { margin: 12px 0; text-align: center; font: 700 20px var(--heading); text-transform: uppercase; }
 .load-bar { height: 12px; margin-top: 12px; border: 1px solid #0d8da0; background: #04141a; overflow: hidden; }
 .load-bar div { height: 100%; width: 0; background: linear-gradient(90deg, #ff2d95, #00f0ff); box-shadow: 0 0 10px #00f0ff; transition: width 0.15s; }
@@ -78,7 +100,6 @@ select, input[type='password'], input[type='text'] { font: inherit; color: var(-
 .versus { position: absolute; top: 18px; left: 50%; width: 50%; text-align: center; font: 500 17px var(--heading); text-transform: uppercase; color: var(--amber); }
 /* Duel: your highway on the left, the opponent's on the right. */
 .split .hud.left { top: 16px; bottom: auto; }
-.split .hud.right { top: 48px; bottom: auto; right: auto; left: 50%; translate: -50% 0; }
 .split .countdown { width: 50%; }
 
 .guitar { width: 72px; height: 72px; margin-bottom: -8px; filter: drop-shadow(0 0 18px #8a2be2aa); }
@@ -114,9 +135,7 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 .game.touch .hud.left { left: max(14px, env(safe-area-inset-left)); font-size: 14px; }
 .game.touch .score { font-size: 26px; }
 .game.touch .multiplier { font-size: 22px; }
-.game.touch .hud.right { right: max(64px, env(safe-area-inset-right)); }
 .game.touch.split .hud.left { top: 14px; }
-.game.touch.split .hud.right { right: auto; top: 44px; }
 .game.touch .power-hint { display: none; }
 
 /* A phone held upright cannot show the highway: ask for a rotation. */

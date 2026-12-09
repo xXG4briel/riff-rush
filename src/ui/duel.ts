@@ -4,6 +4,7 @@ import { accuracy, chartHash, Duel, outcome, type Progress, type Rules, type Son
 import { inviteLink, newRoomId, type Invite } from '../net/invite';
 import { connect } from '../net/room';
 import { packSong, unpackSong } from '../net/songpack';
+import { applause } from '../audio/applause';
 import { filesFromInput, loadSongs, receivedSong, type Song } from '../songs/library';
 import { button, h } from './dom';
 import type { AppContext, Screen } from './screen';
@@ -336,10 +337,16 @@ export function duelResultScreen(app: AppContext, duel: Duel, self: Progress): S
     h('div', { className: 'row' }, h('strong', { textContent: mine }), h('span', { textContent: label }), h('strong', { textContent: theirs }));
   const failed = (p: Progress) => (p.failed ? 'failed' : p.done ? 'finished' : 'playing');
 
+  let cheered = false;
+
   function refresh(): void {
     const other = duel.remote;
     const over = other.done || duel.abandoned;
     const result = outcome(self, other);
+    if (other.done && result === 'win' && !cheered) {
+      cheered = true;
+      applause();
+    }
     title.textContent = !over
       ? 'Opponent still playing…'
       : !other.done

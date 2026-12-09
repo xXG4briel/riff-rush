@@ -18,6 +18,13 @@ const HOLD_LIFT = 0.47;
 /** Colour of every note, fire and lightning while Star Power is on. */
 export const POWER_COLOR = 0x00f0ff;
 const SURGE_SECONDS = 0.7;
+/** The opening wave, as fractions of the intro: when it starts, the gap between buttons, how long one button takes, and its height in radii. */
+const WAVE_START = 0.05;
+const WAVE_DELAY = 0.06;
+const WAVE_LENGTH = 0.2;
+const WAVE_HEIGHT = 1.1;
+/** When the wave has run over the last button, as a fraction of the intro. */
+export const WAVE_END = WAVE_START + (LANE_COUNT - 1) * WAVE_DELAY + WAVE_LENGTH;
 
 /** What happens on a fret when its note is hit: the head always rises, `fire` adds flames. */
 export type HitEffect = 'pop' | 'fire';
@@ -175,12 +182,16 @@ export class Highway {
     for (let lane = 0; lane < LANE_COUNT; lane++) {
       const x = xAt(l, laneCenter(lane), 0);
       const r = l.halfWidth * 0.175;
-      // At the start the buttons come up one after the other, left to right, like a staircase.
-      const step = clamp01((intro - 0.5 - lane * 0.08) / 0.16);
-      if (step <= 0) continue;
-      const rise = 1 - Math.pow(1 - step, 3);
-      if (step < 1) g.ellipse(x, l.strikeY, r * (1 + step * 0.9), r * 0.36 * (1 + step * 0.9)).stroke({ color: LANE_COLORS[lane]!, width: r * 0.1, alpha: 1 - step });
-      this.drawTarget(g, x, l.strikeY + (1 - rise) * r * 1.8, r * (0.5 + 0.5 * rise), LANE_COLORS[lane]!, (held & (1 << lane)) !== 0);
+      // At the start a wave runs over the buttons, left to right: each one goes up and comes back down.
+      const phase = clamp01((intro - WAVE_START - lane * WAVE_DELAY) / WAVE_LENGTH);
+      const arc = Math.sin(Math.PI * phase);
+      const lift = r * WAVE_HEIGHT * arc;
+      if (lift > 0) {
+        // The empty socket stays on the strike line and the colour glows under the raised button.
+        g.ellipse(x, l.strikeY, r, r * 0.36).fill(0x17181d);
+        g.ellipse(x, l.strikeY, r * (1 + arc * 0.25), r * 0.36 * (1 + arc * 0.25)).stroke({ color: LANE_COLORS[lane]!, width: r * 0.1, alpha: arc });
+      }
+      this.drawTarget(g, x, l.strikeY - lift, r, LANE_COLORS[lane]!, (held & (1 << lane)) !== 0 || arc > 0.6);
     }
   }
 

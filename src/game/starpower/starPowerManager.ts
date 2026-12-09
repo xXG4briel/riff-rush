@@ -53,7 +53,8 @@ export class StarPowerManager {
   noteHit(noteIndex: number): void {
     const phrase = this.tracker.noteHit(noteIndex);
     if (!phrase) return;
-    this.energy.add(this.config.energyPerPhrase);
+    // While Star Power is on, phrases give no energy: it could never run out otherwise.
+    if (!this.active) this.energy.add(this.config.energyPerPhrase);
     this.events.push({ type: 'phraseComplete', phrase });
   }
 

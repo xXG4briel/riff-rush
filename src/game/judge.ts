@@ -44,6 +44,9 @@ export function rate(delta: number): Rating | null {
   return null;
 }
 
+/** The multiplier the player must be at to switch Star Power on. */
+export const STAR_POWER_MULTIPLIER = 4;
+
 export function multiplierFor(combo: number): number {
   return Math.min(4, 1 + Math.floor(combo / 10));
 }
@@ -153,7 +156,12 @@ export class Judge {
   /** Switches Star Power on, if there is enough energy and it is not already on. */
   activatePower(time: number): boolean {
     this.update(time);
-    return !this.failed && this.starPower.activate(time);
+    return !this.failed && this.canActivatePower && this.starPower.activate(time);
+  }
+
+  /** Star Power needs enough energy and the multiplier at its top (4x). */
+  get canActivatePower(): boolean {
+    return multiplierFor(this.combo) >= STAR_POWER_MULTIPLIER && this.starPower.canActivate;
   }
 
   /** Resyncs held frets and drops sustains, e.g. when resuming from pause. */

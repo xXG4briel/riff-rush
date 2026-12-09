@@ -17,6 +17,6 @@ export const DEFAULT_STAR_POWER_CONFIG: Readonly<StarPowerConfig> = {
   maxEnergy: 1,
   minActivationEnergy: 0.5,
   multiplierFactor: 2,
-  // Eight bars of 4/4: 16 seconds at 120 BPM.
-  beatsPerFullBar: 32,
+  // Four bars of 4/4: 8 seconds at 120 BPM for a full bar, so Star Power is short and punchy.
+  beatsPerFullBar: 16,
 };
