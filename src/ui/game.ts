@@ -1,0 +1,279 @@
+import type { Difficulty } from '../chart/types';
+import { Session } from '../game/session';
+import { createBeatConverter } from '../chart/tempo';
+import type { JudgeEvent } from '../game/judge';
+import { StarPowerManager } from '../game/starpower';
+import { FRET_ACTIONS } from '../input/mapping';
+import type { Duel, Progress } from '../net/duel';
+import { Mirror, MIRROR_DELAY } from '../net/mirror';
+import type { Song } from '../songs/library';
+import { button, h } from './dom';
+import { duelResultScreen } from './duel';
+import { gauge } from './gauge';
+import type { AppContext, Screen } from './screen';
+
+function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, session: Session): Screen {
+  const { judge } = session;
+  const stat = (label: string, value: string) => h('div', { className: 'row' }, h('span', { textContent: label }), h('strong', { textContent: value }));
+  return {
+    element: h(
+      'section',
+      { className: 'screen panel center' },
+      h('h2', { textContent: judge.failed ? 'You failed' : 'Song complete', className: judge.failed ? 'failed' : '' }),
+      h('p', { textContent: `${song.name} · ${difficulty}` }),
+      h('p', { className: 'big', textContent: String(judge.totalScore) }),
+      h(
+        'div',
+        { className: 'stats' },
+        stat('Accuracy', `${judge.accuracy.toFixed(1)}%`),
+        stat('Notes hit', `${judge.perfect + judge.good} / ${judge.notes.length}`),
+        stat('Perfect', String(judge.perfect)),
+        stat('Good', String(judge.good)),
+        stat('Miss', String(judge.missed)),
+        stat('Overstrums', String(judge.overstrums)),
+        stat('Best combo', String(judge.maxCombo)),
+      ),
+      h(
+        'div',
+        { className: 'buttons' },
+        button('Retry', () => app.go.game(song, difficulty)),
+        button('Songs', () => app.go.songSelect()),
+        button('Menu', () => app.go.menu()),
+      ),
+    ),
+    back: () => app.go.songSelect(),
+  };
+}
+
+/** Progress is sent to the opponent this often, in seconds of song. */
+const REPORT_EVERY = 0.25;
+
+/** `match` turns the game into a duel: no pausing, and the opponent sees the progress. */
+export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, match?: { duel: Duel; leadIn: number }): Screen {
+  let session: Session | null = null;
+  let disposed = false;
+  let reportedAt = -Infinity;
+  let reportedDone = false;
+  /** The duel continues on the result screen; leaving by any other way closes it. */
+  let finished = false;
+
+  const score = h('div', { className: 'score', textContent: '0' });
+  const multiplier = h('div', { className: 'multiplier' });
+  const combo = h('div');
+  const powerFill = h('div');
+  const powerHint = h('div', { className: 'power-hint' });
+  const power = h('div', { className: 'power' }, powerFill);
+  const accuracy = h('div');
+  const meter = gauge();
+  const progressFill = h('div');
+  const center = h('div', { className: 'countdown', textContent: 'Loading…' });
+  const versus = h('div', { className: 'versus', hidden: !match });
+
+  const pauseMenu = h(
+    'div',
+    { className: 'panel center pause', hidden: true },
+    h('h2', { textContent: match ? 'The duel goes on!' : 'Paused' }),
+    button('Resume', () => togglePause()),
+    ...(match
+      ? [button('Leave duel', () => app.go.menu())]
+      : [button('Restart', () => app.go.game(song, difficulty)), button('Quit', () => app.go.songSelect())]),
+  );
+
+  const element = h(
+    'section',
+    { className: match ? 'screen game split' : 'screen game' },
+    h('div', { className: 'progress' }, progressFill),
+    h('div', { className: 'hud left' }, score, multiplier, combo, accuracy, power, powerHint),
+    h('div', { className: 'hud right' }, h('span', { textContent: 'ROCK METER' }), meter.element),
+    center,
+    versus,
+    pauseMenu,
+  );
+
+  const heldFrets = () => app.heldFrets();
+
+  function togglePause(): void {
+    if (!session) return;
+    // In a duel the song cannot stop: the menu opens over the running game.
+    if (!match) {
+      if (session.paused) session.resume(heldFrets());
+      else session.pause();
+    }
+    const open = match ? pauseMenu.hidden : session.paused;
+    pauseMenu.hidden = !open;
+    app.input.capture = !open;
+    if (open) pauseMenu.querySelector('button')?.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  const autoPause = () => {
+    if (!match && session && !session.paused) togglePause();
+  };
+  const onVisibility = () => {
+    if (document.hidden) autoPause();
+  };
+  window.addEventListener('blur', autoPause);
+  window.addEventListener('gamepaddisconnected', autoPause);
+  document.addEventListener('visibilitychange', onVisibility);
+
+  const notes = song.chart.tracks[difficulty]!;
+  const openedAt = performance.now();
+
+  // Star Power follows the music: its energy drains in beats, not seconds.
+  const phrases = song.chart.phrases?.[difficulty] ?? [];
+  const toBeats = createBeatConverter(song.chart.tempos, song.chart.resolution, song.chart.offset);
+  const starPower = new StarPowerManager(phrases, toBeats);
+
+  const mirror = match ? new Mirror(notes, new StarPowerManager(phrases, toBeats)) : null;
+  let sentHeld = 0;
+  if (match && mirror) {
+    match.duel.onChange = () => {};
+    match.duel.onFrame = (frame) => mirror.apply(frame);
+    app.highway.place(-1);
+    app.rival.place(1);
+    app.rival.reset();
+    app.rival.visible = true;
+  }
+
+  /** Tells the opponent what happened on this highway, as soon as it happens. */
+  function share(events: JudgeEvent[]): void {
+    const hit = events.flatMap((e) => (e.type === 'hit' ? [e.index] : []));
+    const missed = events.flatMap((e) => (e.type === 'miss' ? [e.index] : []));
+    const held = heldFrets();
+    const wrong = events.some((e) => e.type === 'offbeat');
+    const power = events.some((e) => e.type === 'powerOn');
+    if (!wrong && !power && hit.length === 0 && missed.length === 0 && held === sentHeld) return;
+    sentHeld = held;
+    match!.duel.show({ held, hit, missed, wrong, power });
+  }
+  song.loadAudio().then(
+    (buffer) => {
+      if (disposed) return;
+      app.highway.reset();
+      session = new Session(buffer, notes, match?.duel.rules?.noStrum ?? app.settings.noStrum, app.settings.offsetMs / 1000, starPower);
+      session.judge.resync(heldFrets());
+      // Time spent getting here comes out of the countdown, to stay in step with the opponent.
+      session.start(match ? Math.max(0, match.leadIn - (performance.now() - openedAt) / 1000) : undefined);
+    },
+    (error: unknown) => {
+      if (!disposed) app.go.songSelect(`Could not decode the audio of "${song.name}": ${String(error)}`);
+    },
+  );
+
+  const setText = (node: HTMLElement, text: string) => {
+    if (node.textContent !== text) node.textContent = text;
+  };
+
+  /** Hits and off-time notes are shown on the highway itself, without messages. */
+  function show(event: JudgeEvent): void {
+    if (event.type === 'hit') app.highway.flash(notes[event.index]!.mask, session!.time);
+    else if (event.type === 'offbeat') app.highway.mistake(session!.time);
+    else if (event.type === 'powerOn') app.highway.surge(session!.time);
+  }
+
+  app.input.capture = true;
+  (document.activeElement as HTMLElement | null)?.blur();
+
+  return {
+    element,
+    frame() {
+      if (!session) return;
+      const events = session.update();
+      events.forEach(show);
+      const { judge, time } = session;
+
+      // The opening animation takes the whole lead-in, so the song starts when it ends.
+      const intro = (at: number) => (at < 0 && session!.leadIn > 0 ? Math.min(1, Math.max(0, (at + session!.leadIn) / session!.leadIn)) : undefined);
+      const powered = starPower.active;
+      app.highway.draw({
+        judge,
+        time,
+        travelTime: app.settings.travelTime,
+        held: heldFrets(),
+        power: powered,
+        isStar: starPower.visuals.isStarNote,
+        intro: intro(time),
+      });
+      element.classList.toggle('powered', powered);
+      powerFill.style.width = `${starPower.energy.value * 100}%`;
+      power.classList.toggle('ready', starPower.canActivate);
+      setText(powerHint, powered ? 'Star Power!' : starPower.canActivate ? 'Star Power ready: press Space' : '');
+      setText(score, String(judge.totalScore));
+      setText(multiplier, `${judge.multiplier}x`);
+      setText(combo, `Combo ${judge.combo}`);
+      setText(accuracy, `${judge.accuracy.toFixed(0)}%`);
+      setText(center, !session.paused && session.countdown > 0 ? String(session.countdown) : '');
+      meter.set(judge.meter);
+      progressFill.style.width = `${session.progress * 100}%`;
+
+      const over = judge.failed || session.finished;
+      if (match && mirror) {
+        share(events);
+        const past = time - MIRROR_DELAY;
+        for (const note of mirror.advance(past)) app.rival.flash(note.mask, past);
+        for (const event of mirror.starPower.drainEvents()) if (event.type === 'activated') app.rival.surge(past);
+        app.highway.dim(judge.failed);
+        app.rival.dim(match.duel.remote.failed);
+        mirror.combo = match.duel.remote.combo;
+        if (mirror.takeMistake()) app.rival.mistake(past);
+        app.rival.draw({ judge: mirror, time: past, travelTime: app.settings.travelTime, held: mirror.held, intro: intro(past), power: mirror.starPower.active, isStar: mirror.starPower.visuals.isStarNote });
+        if (judge.failed) setText(center, 'FAILED');
+        const mine: Progress = {
+          hits: judge.perfect + judge.good,
+          score: judge.totalScore,
+          combo: judge.combo,
+          perfect: judge.perfect,
+          good: judge.good,
+          missed: judge.missed,
+          overstrums: judge.overstrums,
+          maxCombo: judge.maxCombo,
+          failed: judge.failed,
+          done: over,
+        };
+        // The final report goes once, even if this player stays watching.
+        if (over ? !reportedDone : time >= reportedAt + REPORT_EVERY) {
+          match.duel.report(mine);
+          reportedAt = time;
+          reportedDone = over;
+        }
+        const other = match.duel.remote;
+        setText(
+          versus,
+          match.duel.abandoned
+            ? 'Opponent left'
+            : `Opponent · ${other.hits} hits · ${other.score} pts${other.failed ? ' · FAILED' : ` · combo ${other.combo}`}`,
+        );
+        // A failed player stays and watches until the opponent is done too.
+        if (session.finished || (judge.failed && (other.done || match.duel.abandoned))) {
+          finished = true;
+          app.show(duelResultScreen(app, match.duel, mine));
+        }
+      } else if (over) app.show(resultScreen(app, song, difficulty, session));
+    },
+    action({ action, down }) {
+      if (action === 'pause') {
+        if (down) togglePause();
+      } else if (FRET_ACTIONS.includes(action) || action === 'power' || action === 'strumUp' || action === 'strumDown') {
+        session?.handle(action, down);
+      }
+    },
+    // While loading there is nothing to pause: Escape leaves.
+    back() {
+      if (!session) app.go.songSelect();
+    },
+    dispose() {
+      disposed = true;
+      session?.stop();
+      if (!finished) match?.duel.leave();
+      if (match) {
+        match.duel.onFrame = () => {};
+        app.highway.place(0);
+        app.highway.dim(false);
+        app.rival.visible = false;
+      }
+      window.removeEventListener('blur', autoPause);
+      window.removeEventListener('gamepaddisconnected', autoPause);
+      document.removeEventListener('visibilitychange', onVisibility);
+    },
+  };
+}

@@ -1,0 +1,122 @@
+import '@fontsource/oswald/latin-400.css';
+import '@fontsource/oswald/latin-500.css';
+import '@fontsource/oswald/latin-700.css';
+import { Application } from 'pixi.js';
+import './style.css';
+import { Input, type ActionEvent } from './input/input';
+import { FRET_ACTIONS } from './input/mapping';
+import { Highway } from './render/highway';
+import { loadSettings, saveSettings } from './settings';
+import { parseInvite } from './net/invite';
+import { demoSong, filesFromDrop } from './songs/library';
+import { calibrationScreen } from './ui/calibration';
+import { controllerScreen } from './ui/controller';
+import { h } from './ui/dom';
+import { duelJoinScreen, duelSetupScreen } from './ui/duel';
+import { gameScreen } from './ui/game';
+import { addSongs, menuScreen, settingsScreen, songSelectScreen } from './ui/menus';
+import type { AppContext, Screen } from './ui/screen';
+
+async function main(): Promise<void> {
+  const stage = document.getElementById('stage')!;
+  const ui = document.getElementById('ui')!;
+
+  const pixi = new Application();
+  await pixi.init({
+    preference: 'webgl',
+    resizeTo: window,
+    antialias: true,
+    autoDensity: true,
+    resolution: Math.min(window.devicePixelRatio, 2),
+    background: '#050505',
+  });
+  stage.append(pixi.canvas);
+
+  const settings = loadSettings();
+  const input = new Input(() => settings.gamepad);
+  const held = new Set<string>();
+  let screen: Screen | null = null;
+  let inGame = false;
+  const highway = new Highway(pixi);
+  const rival = new Highway(pixi);
+  rival.visible = false;
+
+  const app: AppContext = {
+    settings,
+    save: () => saveSettings(settings),
+    input,
+    highway,
+    rival,
+    songs: [demoSong()],
+    heldFrets: () => FRET_ACTIONS.reduce((mask, action, lane) => (held.has(action) ? mask | (1 << lane) : mask), 0),
+    show(next) {
+      screen?.dispose?.();
+      screen = next;
+      inGame = next.element.classList.contains('game');
+      // Screens that capture keys turn this on themselves.
+      if (!inGame) input.capture = false;
+      ui.replaceChildren(next.element);
+    },
+    go: {
+      menu: () => app.show(menuScreen(app)),
+      songSelect: (message) => app.show(songSelectScreen(app, message)),
+      settings: () => app.show(settingsScreen(app)),
+      calibration: () => app.show(calibrationScreen(app)),
+      controller: () => app.show(controllerScreen(app)),
+      game: (song, difficulty) => app.show(gameScreen(app, song, difficulty)),
+      duelSetup: () => app.show(duelSetupScreen(app)),
+      duel: (song, duel, leadIn) => app.show(gameScreen(app, song, duel.rules!.difficulty, { duel, leadIn })),
+    },
+  };
+
+  /** Lets a gamepad or guitar drive the menus: strum moves, green selects, red goes back. */
+  function navigate({ action, down, source }: ActionEvent): void {
+    if (!down || source !== 'pad') return;
+    const buttons = [...ui.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (action === 'strumDown') buttons[(index + 1) % buttons.length]?.focus();
+    else if (action === 'strumUp') buttons[index <= 0 ? buttons.length - 1 : index - 1]?.focus();
+    else if (action === 'green') buttons[index]?.click();
+    else if (action === 'red') screen?.back?.();
+  }
+
+  input.subscribe((event) => {
+    if (event.down) held.add(event.action);
+    else held.delete(event.action);
+
+    if (event.action === 'pause' && event.down && event.source === 'key' && !inGame) screen?.back?.();
+    else if (screen?.action) {
+      // During a game, Escape only reaches back() while the song is still loading.
+      if (inGame && event.action === 'pause' && event.down) screen.back?.();
+      screen.action(event);
+    } else navigate(event);
+  });
+
+  window.addEventListener('dragover', (event) => event.preventDefault());
+  window.addEventListener('drop', (event) => {
+    event.preventDefault();
+    // Not during a duel, which would be left hanging.
+    if (!inGame && !ui.querySelector('.duel') && event.dataTransfer) void addSongs(app, filesFromDrop(event.dataTransfer));
+  });
+
+  const openInvite = () => {
+    const invite = parseInvite(location.hash);
+    if (invite && !inGame && !ui.querySelector('.duel')) app.show(duelJoinScreen(app, invite));
+  };
+  window.addEventListener('hashchange', openInvite);
+  app.go.menu();
+  openInvite();
+
+  pixi.ticker.add(() => {
+    input.poll();
+    if (!inGame) app.highway.draw(null);
+    screen?.frame?.();
+  });
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  document.getElementById('ui')!.replaceChildren(
+    h('p', { className: 'screen panel', textContent: `RIFF RUSH could not start. WebGL is required. (${String(error)})` }),
+  );
+});

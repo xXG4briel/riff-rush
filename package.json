@@ -1,0 +1,26 @@
+{
+  "name": "riff-rush",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/oswald": "^5.3.1",
+    "pixi.js": "^8.23.0",
+    "trystero": "^0.27.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
+  }
+}

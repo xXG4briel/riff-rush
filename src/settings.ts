@@ -1,0 +1,41 @@
+import { DEFAULT_GAMEPAD_MAPPING, isGamepadMapping, type GamepadMapping } from './input/mapping';
+
+export interface Settings {
+  noStrum: boolean;
+  /** Positive = the player hears (and therefore plays) late. */
+  offsetMs: number;
+  /** Seconds a note takes to travel the highway. */
+  travelTime: number;
+  volume: number;
+  gamepad: GamepadMapping;
+}
+
+const KEY = 'riff-rush:settings';
+
+export function defaultSettings(): Settings {
+  return { noStrum: false, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING } };
+}
+
+export function loadSettings(): Settings {
+  const settings = defaultSettings();
+  try {
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    if (typeof stored.noStrum === 'boolean') settings.noStrum = stored.noStrum;
+    if (Number.isFinite(stored.offsetMs)) settings.offsetMs = stored.offsetMs!;
+    if (Number.isFinite(stored.travelTime)) settings.travelTime = stored.travelTime!;
+    if (Number.isFinite(stored.volume)) settings.volume = stored.volume!;
+    const merged = { ...DEFAULT_GAMEPAD_MAPPING, ...(stored.gamepad as object | undefined) };
+    if (isGamepadMapping(merged)) settings.gamepad = merged;
+  } catch {
+    // Unavailable or corrupted storage: keep the defaults.
+  }
+  return settings;
+}
+
+export function saveSettings(settings: Settings): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings));
+  } catch {
+    // Storage blocked: settings last for this session only.
+  }
+}

@@ -1,0 +1,40 @@
+import type { Highway } from '../render/highway';
+import type { ActionEvent, Input } from '../input/input';
+import type { Settings } from '../settings';
+import type { Song } from '../songs/library';
+import type { Difficulty } from '../chart/types';
+import type { Duel } from '../net/duel';
+
+export interface Screen {
+  element: HTMLElement;
+  /** Called once per animation frame. */
+  frame?(): void;
+  /** Receives actions; when absent, the app uses the gamepad to navigate buttons. */
+  action?(event: ActionEvent): void;
+  /** Escape key / back. */
+  back?(): void;
+  dispose?(): void;
+}
+
+export interface AppContext {
+  settings: Settings;
+  save(): void;
+  input: Input;
+  highway: Highway;
+  /** Second highway, only shown in duels. */
+  rival: Highway;
+  songs: Song[];
+  show(screen: Screen): void;
+  /** Frets currently held, as a lane bit mask. */
+  heldFrets(): number;
+  go: {
+    menu(): void;
+    songSelect(message?: string): void;
+    settings(): void;
+    calibration(): void;
+    controller(): void;
+    game(song: Song, difficulty: Difficulty): void;
+    duelSetup(): void;
+    duel(song: Song, duel: Duel, leadIn: number): void;
+  };
+}
