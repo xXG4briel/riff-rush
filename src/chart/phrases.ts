@@ -34,7 +34,7 @@ export interface GeneratedPhraseOptions {
   gap: number;
 }
 
-/** For charts that have no phrases of their own (the demo and automatic charts): one every few notes. */
+/** For charts that have no phrases of their own (automatic charts): one every few notes. */
 export function generatePhrases(
   prefix: string,
   notes: readonly Note[],

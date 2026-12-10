@@ -1,6 +1,7 @@
 import { unlockAudio, setVolume } from '../audio/engine';
-import { DIFFICULTIES } from '../chart/types';
+import { DIFFICULTIES, type Difficulty } from '../chart/types';
 import { filesFromInput, loadSongs, type SongFile } from '../songs/library';
+import { addToLibrary, forgetSong } from '../songs/store';
 import { button, h } from './dom';
 import { isTouchDevice } from './touchpad';
 import type { AppContext, Screen } from './screen';
@@ -13,13 +14,17 @@ export function menuScreen(app: AppContext): Screen {
       h('img', { className: 'guitar', src: `${import.meta.env.BASE_URL}guitar.svg`, alt: '', width: 72, height: 72 }),
       h('h1', { className: 'logo', textContent: 'RIFF RUSH' }),
       h('p', { className: 'tagline', textContent: 'a five-fret rhythm game' }),
-      button('Play', () => app.go.songSelect()),
-      button('Duel 1x1', () => app.go.duelSetup()),
-      button('Settings', () => app.go.settings()),
-      button('Calibration', () => app.go.calibration()),
-      button('Controller', () => app.go.controller()),
-      ...(isTouchDevice() && document.fullscreenEnabled ? [button('Fullscreen', () => void goLandscape())] : []),
-      h('p', { className: 'hint', textContent: 'Frets A S D F G · Strum Enter / ↑ ↓ · Pause Esc' }),
+      h(
+        'div',
+        { className: 'menu-buttons' },
+        button('Play', () => app.go.songSelect()),
+        button('Duel 1x1', () => app.go.duelSetup()),
+        button('Settings', () => app.go.settings()),
+        button('Calibration', () => app.go.calibration()),
+        button('Controller', () => app.go.controller()),
+        ...(isTouchDevice() && document.fullscreenEnabled ? [button('Fullscreen', () => void goLandscape())] : []),
+      ),
+      h('p', { className: 'hint keys', textContent: 'Frets A S D F G · Strum Enter / ↑ ↓ · Pause Esc' }),
       h(
         'p',
         { className: 'hint' },
@@ -42,6 +47,8 @@ async function goLandscape(): Promise<void> {
 /** While songs are being read, the song list shows this progress bar. */
 let uploading = false;
 let reportUpload: ((fraction: number) => void) | null = null;
+/** The song picked in the list, kept while the player visits other screens. */
+let selectedId: string | null = null;
 
 export async function addSongs(app: AppContext, files: Promise<SongFile[]> | SongFile[]): Promise<void> {
   try {
@@ -49,12 +56,9 @@ export async function addSongs(app: AppContext, files: Promise<SongFile[]> | Son
     app.go.songSelect();
     const { songs, errors } = await loadSongs(await files, (fraction) => reportUpload?.(fraction));
     uploading = false;
-    for (const song of songs) {
-      const existing = app.songs.findIndex((s) => s.id === song.id);
-      if (existing >= 0) app.songs[existing] = song;
-      else app.songs.push(song);
-    }
-    const added = songs.length > 0 ? [`Loaded ${songs.length} song(s).`] : [];
+    addToLibrary(app.songs, songs);
+    if (songs[0]) selectedId = songs[0].id;
+    const added = songs.length > 0 ? [`Loaded ${songs.length} song(s). They stay in this browser for next time.`] : [];
     app.go.songSelect([...added, ...errors].join(' '));
   } catch (error) {
     uploading = false;
@@ -62,7 +66,14 @@ export async function addSongs(app: AppContext, files: Promise<SongFile[]> | Son
   }
 }
 
+/** Easiest first, the way the buttons are read top to bottom. */
+const LEVELS = [...DIFFICULTIES].reverse();
+/** One letter per difficulty in the list; X for Expert, so it does not read as Easy. */
+const SHORT: Record<Difficulty, string> = { Easy: 'E', Medium: 'M', Hard: 'H', Expert: 'X' };
+
+/** Library on one side, the picked song and its difficulties on the other. Phones upright show one side at a time. */
 export function songSelectScreen(app: AppContext, message = ''): Screen {
+  const touch = isTouchDevice();
   const loadFill = h('div');
   const loadText = h('span', { textContent: 'Reading your music… 0%' });
   const loading = h('div', { className: 'loading', hidden: !uploading }, loadText, h('div', { className: 'load-bar' }, loadFill));
@@ -73,62 +84,135 @@ export function songSelectScreen(app: AppContext, message = ''): Screen {
   };
   reportUpload = report;
 
-  const picker = h('input', { type: 'file', multiple: true, hidden: true });
-  picker.setAttribute('webkitdirectory', '');
-  picker.onchange = () => {
-    if (picker.files?.length) void addSongs(app, filesFromInput(picker.files));
+  // Phones cannot pick folders, but picking song.ogg + notes.chart together works the same.
+  const filePicker = h('input', { type: 'file', multiple: true, hidden: true });
+  filePicker.onchange = () => {
+    if (filePicker.files?.length) void addSongs(app, filesFromInput(filePicker.files));
   };
-
-  const audioPicker = h('input', { type: 'file', multiple: true, hidden: true, accept: 'audio/*' });
-  audioPicker.onchange = () => {
-    if (audioPicker.files?.length) void addSongs(app, filesFromInput(audioPicker.files));
+  const folderPicker = h('input', { type: 'file', multiple: true, hidden: true });
+  folderPicker.setAttribute('webkitdirectory', '');
+  folderPicker.onchange = () => {
+    if (folderPicker.files?.length) void addSongs(app, filesFromInput(folderPicker.files));
   };
+  const addMusic = h(
+    'div',
+    { className: 'drop' },
+    h('strong', { textContent: 'Add music' }),
+    h('div', { className: 'buttons' }, button('Choose files', () => filePicker.click()), ...(touch ? [] : [button('Choose folder', () => folderPicker.click())])),
+    h('p', {
+      className: 'hint',
+      textContent: touch
+        ? 'An MP3/OGG gets an automatic chart. For a chart, pick song.ogg + notes.chart (+ song.ini) together. Files stay on your device.'
+        : 'Or drag an MP3 or a song folder onto this page. An MP3/OGG gets an automatic chart; folders need song.ogg / song.mp3 + notes.chart. Files stay on your computer.',
+    }),
+    filePicker,
+    folderPicker,
+  );
 
-  const rows = app.songs.map((song) =>
-    h(
-      'li',
-      {},
-      h('div', { className: 'song-name' }, h('strong', { textContent: song.name }), h('span', { textContent: song.artist })),
+  const list = h('ul', { className: 'songs' });
+  const detail = h('div', { className: 'pane detail', role: 'region' });
+  const root = h('section', { className: 'screen panel song-select' });
+  const selected = () => app.songs.find((s) => s.id === selectedId);
+  if (!selected()) selectedId = app.songs[0]?.id ?? null;
+
+  function renderList(): void {
+    list.replaceChildren(
+      ...app.songs.map((song) => {
+        const levels = LEVELS.filter((d) => song.chart.tracks[d]?.length).map((d) => SHORT[d]).join(' ');
+        const row = button('', () => select(song.id), 'song-row');
+        row.setAttribute('aria-pressed', String(song.id === selectedId));
+        row.replaceChildren(h('strong', { textContent: song.name }), h('span', { textContent: song.artist }), h('span', { className: 'levels', textContent: levels, title: 'Difficulties: E Easy · M Medium · H Hard · X Expert' }));
+        return h('li', {}, row);
+      }),
+    );
+    if (app.songs.length === 0) list.replaceChildren(h('li', { className: 'empty', textContent: 'No songs yet. Add an MP3 to start playing.' }));
+  }
+
+  function renderDetail(): void {
+    const song = selected();
+    if (!song) {
+      detail.replaceChildren(
+        h('h3', { textContent: 'How it works' }),
+        h('p', { textContent: 'Add any MP3 or OGG from your device: RIFF RUSH listens to it and builds the notes for you.' }),
+        h('p', { textContent: 'Have charts in Clone Hero format? Add the folder (song.ogg + notes.chart) for hand-made notes.' }),
+        h('p', { className: 'hint', textContent: 'Your songs are kept in this browser, so next time they are already here.' }),
+      );
+      return;
+    }
+    const start = (difficulty: Difficulty) => () => {
+      // Inside the click: browsers only allow audio to start from a user gesture.
+      void unlockAudio().then(() => {
+        setVolume(app.settings.volume);
+        app.go.game(song, difficulty);
+      });
+    };
+    let confirming = false;
+    const remove = button('Remove from library', () => {
+      if (!confirming) {
+        confirming = true;
+        remove.textContent = 'Tap again to remove';
+        return;
+      }
+      const index = app.songs.indexOf(song);
+      if (index >= 0) app.songs.splice(index, 1);
+      void forgetSong(song.id);
+      selectedId = app.songs[Math.min(index, app.songs.length - 1)]?.id ?? null;
+      root.classList.remove('show-detail');
+      render();
+    }, 'subtle');
+    remove.onblur = () => {
+      confirming = false;
+      remove.textContent = 'Remove from library';
+    };
+    detail.replaceChildren(
+      button('‹ Songs', () => showList(), 'to-list'),
+      h('h3', { textContent: song.name }),
+      h('p', { className: 'artist', textContent: song.artist }),
       h(
         'div',
-        { className: 'difficulties' },
-        ...[...DIFFICULTIES].reverse().map((difficulty) => {
-          const notes = song.chart.tracks[difficulty];
-          const start = () => {
-            // Inside the click: browsers only allow audio to start from a user gesture.
-            void unlockAudio().then(() => {
-              setVolume(app.settings.volume);
-              app.go.game(song, difficulty);
-            });
-          };
-          const element = button(difficulty, start);
-          element.disabled = !notes;
-          return element;
+        { className: 'levels-pick' },
+        ...LEVELS.map((difficulty) => {
+          const notes = song.chart.tracks[difficulty]?.length ?? 0;
+          const pick = button('', start(difficulty), 'level');
+          pick.replaceChildren(h('span', { textContent: difficulty }), h('small', { textContent: notes ? `${notes} notes` : '—' }));
+          pick.disabled = notes === 0;
+          return pick;
         }),
       ),
-    ),
+      remove,
+    );
+  }
+
+  function render(): void {
+    renderList();
+    renderDetail();
+  }
+
+  function select(id: string): void {
+    selectedId = id;
+    render();
+    root.classList.add('show-detail');
+    detail.querySelector<HTMLButtonElement>('.level:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
+  function showList(): void {
+    root.classList.remove('show-detail');
+    list.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+
+  render();
+  root.append(
+    h('h2', { textContent: 'Select a song' }),
+    h('div', { className: 'split-panes' }, h('div', { className: 'pane library' }, list, addMusic), detail),
+    loading,
+    h('p', { className: 'message', textContent: message, role: 'status' }),
+    button('Back', () => app.go.menu(), 'back'),
   );
 
   return {
-    element: h(
-      'section',
-      { className: 'screen panel' },
-      h('h2', { textContent: 'Select a song' }),
-      h('ul', { className: 'songs' }, ...rows),
-      h(
-        'div',
-        { className: 'drop' },
-        h('p', { textContent: 'Drag an MP3 or a song folder anywhere on this page, or' }),
-        h('div', { className: 'buttons' }, button('Choose MP3', () => audioPicker.click()), button('Choose folder', () => picker.click())),
-        h('p', { className: 'hint', textContent: 'An MP3/OGG alone gets an automatic chart. Folders: song.ogg / song.mp3 + notes.chart. Files stay on your computer.' }),
-        picker,
-        audioPicker,
-      ),
-      loading,
-      h('p', { className: 'message', textContent: message, role: 'status' }),
-      button('Back', () => app.go.menu()),
-    ),
-    back: () => app.go.menu(),
+    element: root,
+    // On a narrow screen, Back first returns from the song to the list.
+    back: () => (root.classList.contains('show-detail') && window.matchMedia('(max-width: 599px)').matches ? showList() : app.go.menu()),
     dispose: () => {
       // The next song list is built before this one is disposed, so only clear our own.
       if (reportUpload === report) reportUpload = null;

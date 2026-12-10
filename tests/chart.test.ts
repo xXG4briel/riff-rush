@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { demoChart, DEMO_DURATION } from '../src/audio/demoScore';
 import { parseSongIni } from '../src/chart/ini';
 import { parseChart } from '../src/chart/parser';
 import { createTickConverter } from '../src/chart/tempo';
-import { DIFFICULTIES } from '../src/chart/types';
 
 const CHART = `﻿[Song]\r
 {\r
@@ -90,28 +88,5 @@ describe('.chart parser', () => {
 describe('song.ini', () => {
   it('reads keys case-insensitively from [song]', () => {
     expect(parseSongIni('[Song]\nName = A = B\nARTIST=Me\ndelay = -20')).toEqual({ name: 'A = B', artist: 'Me', delay: -20 });
-  });
-});
-
-describe('demo chart', () => {
-  const chart = demoChart();
-
-  it('is about 60 seconds with every difficulty', () => {
-    expect(DEMO_DURATION).toBeGreaterThan(55);
-    expect(DEMO_DURATION).toBeLessThan(65);
-    for (const difficulty of DIFFICULTIES) expect(chart.tracks[difficulty]!.length).toBeGreaterThan(20);
-  });
-
-  it('has ordered, non-overlapping notes that fit the song', () => {
-    for (const difficulty of DIFFICULTIES) {
-      const notes = chart.tracks[difficulty]!;
-      notes.forEach((note, i) => {
-        expect(note.mask).toBeGreaterThan(0);
-        expect(note.mask).toBeLessThan(32);
-        const next = notes[i + 1];
-        if (next) expect(note.time + note.duration).toBeLessThan(next.time);
-        expect(note.time + note.duration).toBeLessThan(DEMO_DURATION);
-      });
-    }
   });
 });

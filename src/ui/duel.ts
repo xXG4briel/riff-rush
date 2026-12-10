@@ -6,6 +6,7 @@ import { connect } from '../net/room';
 import { packSong, unpackSong } from '../net/songpack';
 import { applause } from '../audio/applause';
 import { filesFromInput, loadSongs, receivedSong, type Song } from '../songs/library';
+import { addToLibrary } from '../songs/store';
 import { button, h } from './dom';
 import type { AppContext, Screen } from './screen';
 
@@ -44,9 +45,19 @@ function findSong(app: AppContext, { difficulty, song }: Rules): Song | undefine
 
 /** Choose song, difficulty and password, then share the link. */
 export function duelSetupScreen(app: AppContext): Screen {
+  // Hosting needs a song: there is no built-in one.
+  if (app.songs.length === 0) {
+    return screen(
+      app,
+      () => null,
+      h('h2', { textContent: 'Duel 1x1' }),
+      h('p', { textContent: 'Add a song first: you pick the song and your opponent gets it from your browser.' }),
+      h('div', { className: 'buttons' }, button('Add music', () => app.go.songSelect())),
+    );
+  }
   const song = h('select', {}, ...app.songs.map((s, i) => h('option', { value: String(i), textContent: `${s.name} — ${s.artist}` })));
   const difficulty = h('select');
-  const chosen = () => app.songs[Number(song.value)]!;
+  const chosen = () => app.songs[Number(song.value)] ?? app.songs[0]!;
   // Only the difficulties the chosen song has.
   const fillDifficulties = () => {
     const available = DIFFICULTIES.filter((d) => chosen().chart.tracks[d]?.length);
@@ -149,11 +160,7 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
     loadStatus.textContent = 'Reading…';
     loadSongs(filesFromInput(files)).then(
       ({ songs, errors }) => {
-        for (const found of songs) {
-          const index = app.songs.findIndex((s) => s.id === found.id);
-          if (index >= 0) app.songs[index] = found;
-          else app.songs.push(found);
-        }
+        addToLibrary(app.songs, songs);
         loadStatus.textContent = errors.join(' ');
         if (!disposed) refresh();
       },

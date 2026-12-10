@@ -1,5 +1,3 @@
-import { demoChart, DEMO_DURATION } from '../audio/demoScore';
-import { renderDemoSong } from '../audio/demoSynth';
 import { audioContext } from '../audio/engine';
 import { generateChart } from '../chart/auto';
 import { parseSongIni } from '../chart/ini';
@@ -13,7 +11,7 @@ export interface Song {
   artist: string;
   chart: Chart;
   loadAudio(): Promise<AudioBuffer>;
-  /** The audio file as the player loaded it; absent for the built-in demo. Lets a duel host share the song. */
+  /** The audio file as the player loaded it; Lets a duel host share the song. */
   audioFile?: Blob;
 }
 
@@ -26,18 +24,6 @@ export interface SongFile {
 export interface LoadResult {
   songs: Song[];
   errors: string[];
-}
-
-export function demoSong(): Song {
-  let rendered: Promise<AudioBuffer> | null = null;
-
-  return {
-    id: 'demo',
-    name: 'Chrome Horizon (demo)',
-    artist: `RIFF RUSH synth · ${Math.round(DEMO_DURATION)}s`,
-    chart: demoChart(),
-    loadAudio: () => (rendered ??= renderDemoSong(audioContext().sampleRate)),
-  };
 }
 
 /** Reads text honouring UTF-16 byte-order marks, which some chart tools write. */

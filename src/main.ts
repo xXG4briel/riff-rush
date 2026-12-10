@@ -8,7 +8,8 @@ import { FRET_ACTIONS } from './input/mapping';
 import { Highway } from './render/highway';
 import { loadSettings, saveSettings } from './settings';
 import { parseInvite } from './net/invite';
-import { demoSong, filesFromDrop } from './songs/library';
+import { filesFromDrop } from './songs/library';
+import { loadStoredSongs } from './songs/store';
 import { calibrationScreen } from './ui/calibration';
 import { controllerScreen } from './ui/controller';
 import { h } from './ui/dom';
@@ -49,12 +50,15 @@ async function main(): Promise<void> {
     input,
     highway,
     rival,
-    songs: [demoSong()],
+    // Songs saved on earlier visits; files the player adds join them.
+    songs: await loadStoredSongs(),
     heldFrets: () => FRET_ACTIONS.reduce((mask, action, lane) => (held.has(action) ? mask | (1 << lane) : mask), 0),
     show(next) {
       screen?.dispose?.();
       screen = next;
       inGame = next.element.classList.contains('game');
+      // The rotate prompt is only needed while playing: menus work upright.
+      document.body.classList.toggle('playing', inGame);
       // Screens that capture keys turn this on themselves.
       if (!inGame) input.capture = false;
       ui.replaceChildren(next.element);
@@ -74,7 +78,8 @@ async function main(): Promise<void> {
   /** Lets a gamepad or guitar drive the menus: strum moves, green selects, red goes back. */
   function navigate({ action, down, source }: ActionEvent): void {
     if (!down || source !== 'pad') return;
-    const buttons = [...ui.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    // Only buttons on screen: narrow layouts hide one of the song select panes.
+    const buttons = [...ui.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].filter((b) => b.getClientRects().length > 0);
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (action === 'strumDown') buttons[(index + 1) % buttons.length]?.focus();
     else if (action === 'strumUp') buttons[index <= 0 ? buttons.length - 1 : index - 1]?.focus();
