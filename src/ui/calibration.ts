@@ -1,4 +1,4 @@
-import { audioContext, blip, outputLatency, setVolume, unlockAudio } from '../audio/engine';
+import { audioContext, blip, heardTime, setVolume, unlockAudio } from '../audio/engine';
 import { averageOffsetMs, MIN_TAPS, tapError } from '../game/calibration';
 import { button, h } from './dom';
 import type { AppContext, Screen } from './screen';
@@ -44,7 +44,7 @@ export function calibrationScreen(app: AppContext): Screen {
 
   const tap = () => {
     if (firstBeat === null) return;
-    const now = audioContext().currentTime - outputLatency();
+    const now = heardTime();
     if (now < firstBeat) return;
     errors.push(tapError(now, firstBeat, INTERVAL));
     result = averageOffsetMs(errors);
@@ -86,7 +86,7 @@ export function calibrationScreen(app: AppContext): Screen {
         osc.onended = () => scheduled.delete(osc);
         nextBeat++;
       }
-      const heard = now - outputLatency();
+      const heard = heardTime();
       const sinceBeat = (((heard - firstBeat) % INTERVAL) + INTERVAL) % INTERVAL;
       light.classList.toggle('on', heard >= firstBeat && sinceBeat < 0.1);
     },

@@ -22,7 +22,33 @@ export function setVolume(volume: number): void {
 /** Delay between the audio clock and what actually reaches the speakers, as reported by the browser. */
 export function outputLatency(): number {
   const ctx = audioContext();
-  return ctx.outputLatency || ctx.baseLatency || 0;
+  // They add up: baseLatency is the context's own buffering, outputLatency the device's.
+  return (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+}
+
+/** Longest stretch the clock is carried forward past the last audio timestamp. */
+const MAX_EXTRAPOLATION = 0.05;
+let lastHeard = 0;
+
+/**
+ * The audio clock at the sample now leaving the speakers, in AudioContext seconds.
+ *
+ * `currentTime` moves in whole audio buffers (about 11 ms, often 23 ms between two
+ * frames at 60 fps), which makes notes stutter and judging uneven. The browser's
+ * output timestamp says when the speakers played a given audio-clock value; carrying
+ * it forward to this instant, by a few milliseconds at most, gives a smooth clock
+ * that is still the audio clock. Never goes backwards.
+ */
+export function heardTime(): number {
+  const ctx = audioContext();
+  let time = ctx.currentTime - outputLatency();
+  const stamp = typeof ctx.getOutputTimestamp === 'function' ? ctx.getOutputTimestamp() : null;
+  if (ctx.state === 'running' && stamp?.contextTime && stamp.performanceTime) {
+    const since = (performance.now() - stamp.performanceTime) / 1000;
+    time = stamp.contextTime + Math.min(MAX_EXTRAPOLATION, Math.max(0, since));
+  }
+  lastHeard = Math.max(lastHeard, time);
+  return lastHeard;
 }
 
 /** Must be called from a user gesture at least once (browser autoplay rules). */
@@ -39,8 +65,6 @@ export class SongPlayer {
   private source: AudioBufferSourceNode | null = null;
   private startedAt = 0;
   private pausedAt = 0;
-  /** Sampled once per play so that notes do not jitter if the reported value drifts. */
-  private latency = 0;
 
   constructor(readonly buffer: AudioBuffer) {}
 
@@ -52,7 +76,6 @@ export class SongPlayer {
     const when = ctx.currentTime + leadIn + Math.max(0, -position);
     this.startedAt = when - Math.max(0, position);
     this.source = ctx.createBufferSource();
-    this.latency = outputLatency();
     this.source.buffer = this.buffer;
     this.source.connect(output());
     this.source.start(when, Math.max(0, position));
@@ -60,7 +83,7 @@ export class SongPlayer {
 
   /** Song position being heard, in seconds. Runs below the start position during the lead-in. */
   get time(): number {
-    return this.source ? audioContext().currentTime - this.startedAt - this.latency : this.pausedAt;
+    return this.source ? heardTime() - this.startedAt : this.pausedAt;
   }
 
   pause(): number {
