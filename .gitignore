@@ -3,6 +3,3 @@ dist/
 *.log
 .DS_Store
 .playwright-mcp/
-
-# Waiting for its license to be confirmed (see README).
-public/sounds/applause.mp3

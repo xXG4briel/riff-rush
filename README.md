@@ -74,4 +74,4 @@ Pushing to `main` runs `.github/workflows/deploy.yml`. In the repository, set **
 
 ## License
 
-[MIT](LICENSE). The license of the boo recording (`public/sounds/boo.mp3`) still has to be confirmed. The applause (`public/sounds/applause.mp3`) is not in the repository until its license is confirmed: without the file the game just skips the cheer. The Oswald font is under the SIL Open Font License.
+[MIT](LICENSE). The license of the boo recording (`public/sounds/boo.mp3`) still has to be confirmed. The applause (`public/sounds/applause.mp3`) is ["Applause Crowd Cheering sound effect"](https://www.youtube.com/watch?v=barWV7RWkq0) by ParadoxMirror, used with the author's permission; it is not covered by the MIT license. The Oswald font is under the SIL Open Font License.
