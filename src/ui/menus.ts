@@ -2,6 +2,8 @@ import { unlockAudio, setVolume } from '../audio/engine';
 import { DIFFICULTIES, type Difficulty } from '../chart/types';
 import { filesFromInput, loadSongs, type SongFile } from '../songs/library';
 import { addToLibrary, forgetSong } from '../songs/store';
+import { HighwayPreview } from '../render/preview';
+import { NECK_STYLE_NAMES, NECK_STYLES, NOTE_STYLE_NAMES, NOTE_STYLES } from '../render/styles';
 import { button, h } from './dom';
 import { isTouchDevice } from './touchpad';
 import type { AppContext, Screen } from './screen';
@@ -240,18 +242,56 @@ export function settingsScreen(app: AppContext): Screen {
     return h('label', { className: 'row' }, h('span', { textContent: label }), input, output);
   };
 
-  return {
-    element: h(
-      'section',
-      { className: 'screen panel' },
-      h('h2', { textContent: 'Settings' }),
-      h('label', { className: 'row' }, h('span', { textContent: 'No-strum mode (beginner)' }), noStrum),
-      // Shown as a speed: moving right makes notes travel faster.
-      slider('Note speed', 1, 10, 1, Math.round((2.4 - settings.travelTime) / 0.18), String, (v) => (settings.travelTime = 2.4 - v * 0.18)),
-      slider('Audio offset', -300, 500, 1, settings.offsetMs, (v) => `${v} ms`, (v) => (settings.offsetMs = v)),
-      slider('Volume', 0, 1, 0.05, settings.volume, (v) => `${Math.round(v * 100)}%`, (v) => (settings.volume = v)),
-      button('Back', () => app.go.menu()),
-    ),
-    back: () => app.go.menu(),
+  /** One button per option, so a gamepad or a finger can pick it as easily as a mouse. */
+  const choice = <T extends string>(label: string, options: readonly T[], names: Record<T, string>, value: T, apply: (v: T) => void) => {
+    const buttons = options.map((option) => {
+      const element = button(names[option], () => {
+        apply(option);
+        applyStyles(app);
+        app.save();
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i] === option)));
+      }, 'choice');
+      element.setAttribute('aria-pressed', String(option === value));
+      return element;
+    });
+    const group = h('div', { className: 'choices', role: 'group' }, ...buttons);
+    group.setAttribute('aria-label', label);
+    return h('div', { className: 'row' }, h('span', { textContent: label }), group);
   };
+
+  // On wide screens a sample highway plays beside the panel, so style changes show at once.
+  const wide = window.matchMedia('(min-width: 900px)');
+  const preview = new HighwayPreview();
+  const element = h(
+    'section',
+    { className: 'screen panel settings' },
+    h('h2', { textContent: 'Settings' }),
+    choice('Neck', NECK_STYLES, NECK_STYLE_NAMES, settings.neckStyle, (v) => (settings.neckStyle = v)),
+    choice('Notes', NOTE_STYLES, NOTE_STYLE_NAMES, settings.noteStyle, (v) => (settings.noteStyle = v)),
+    h('label', { className: 'row' }, h('span', { textContent: 'No-strum mode (beginner)' }), noStrum),
+    // Shown as a speed: moving right makes notes travel faster.
+    slider('Note speed', 1, 10, 1, Math.round((2.4 - settings.travelTime) / 0.18), String, (v) => (settings.travelTime = 2.4 - v * 0.18)),
+    slider('Audio offset', -300, 500, 1, settings.offsetMs, (v) => `${v} ms`, (v) => (settings.offsetMs = v)),
+    slider('Volume', 0, 1, 0.05, settings.volume, (v) => `${Math.round(v * 100)}%`, (v) => (settings.volume = v)),
+    button('Back', () => app.go.menu()),
+  );
+
+  return {
+    element,
+    frame() {
+      element.classList.toggle('with-preview', wide.matches);
+      app.highway.place(wide.matches ? 1 : 0);
+      if (wide.matches) preview.draw(app.highway, settings.travelTime);
+    },
+    back: () => app.go.menu(),
+    dispose: () => app.highway.place(0),
+  };
+}
+
+/** Gives both highways (yours and a duel opponent's) the styles from the settings. */
+export function applyStyles(app: AppContext): void {
+  for (const highway of [app.highway, app.rival]) {
+    highway.neckStyle = app.settings.neckStyle;
+    highway.noteStyle = app.settings.noteStyle;
+  }
 }

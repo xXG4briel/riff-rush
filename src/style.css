@@ -77,6 +77,11 @@ button.subtle:hover:not(:disabled), button.subtle:focus-visible { background: no
 .row input[type='range'] { flex: 1; accent-color: var(--accent); }
 .row output { min-width: 72px; text-align: right; }
 .row button { min-width: 200px; font-size: 13px; padding: 8px; }
+.choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.row .choice { min-width: 0; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.choice[aria-pressed='true'] { background: #26262c; border-color: var(--accent); color: #fff; }
+/* Settings beside the sample highway, which plays on the right half. */
+.settings.with-preview { margin-left: max(24px, 4vw); margin-right: auto; width: min(560px, 46vw); }
 .stats .row { border-bottom: 1px solid var(--line); }
 .stats .row strong { min-width: 80px; font-variant-numeric: tabular-nums; }
 
@@ -93,6 +98,17 @@ button.subtle:hover:not(:disabled), button.subtle:focus-visible { background: no
 .multiplier { font-size: 32px; font-weight: 700; }
 .power-hint { min-height: 1.2em; font-size: 13px; color: #00f0ff; text-shadow: 0 0 8px #00f0ff; }
 .powered .multiplier { color: #00f0ff; text-shadow: 0 0 12px #00f0ff; }
+/* Star Power ready: big over the highway at first, then a small reminder at the top. */
+.power-ready { position: absolute; top: 18%; left: 50%; translate: -50% 0; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 24px; pointer-events: none; font-family: var(--heading); text-transform: uppercase; white-space: nowrap; color: #00f0ff; text-shadow: 0 0 12px #00f0ff; background: rgb(0 0 0 / 0.6); border: 2px solid #00f0ff; border-radius: 10px; box-shadow: 0 0 24px #00f0ff88, inset 0 0 16px #00f0ff44; animation: power-pop 0.35s ease-out, power-pulse 0.8s ease-in-out 0.35s infinite alternate; }
+.power-ready strong { font-size: clamp(20px, 3.4vw, 34px); font-weight: 700; letter-spacing: 0.08em; }
+.power-ready span { font-size: clamp(14px, 1.9vw, 20px); letter-spacing: 0.16em; color: #fff; text-shadow: 0 0 8px #00f0ff; }
+.power-ready.compact { top: 14px; flex-direction: row; align-items: baseline; gap: 10px; padding: 4px 14px; animation: power-pulse 0.8s ease-in-out infinite alternate; }
+.power-ready.compact strong { font-size: 16px; }
+.power-ready.compact span { font-size: 13px; }
+.split .power-ready { left: 25%; }
+@keyframes power-pop { from { scale: 0.6; opacity: 0; } to { scale: 1; opacity: 1; } }
+@keyframes power-pulse { from { box-shadow: 0 0 8px #00f0ff55, inset 0 0 10px #00f0ff33; } to { box-shadow: 0 0 32px #00f0ffcc, inset 0 0 18px #00f0ff66; } }
+@media (prefers-reduced-motion: reduce) { .power-ready, .power-ready.compact { animation: none; } }
 .game .hud, .game .lamps.rail { transition: opacity 0.5s ease-out; }
 .game.intro .hud, .game.intro .lamps.rail { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .game .hud, .game .lamps.rail { transition: none; } }
@@ -159,6 +175,10 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 .touchpad .fret { width: var(--fret); height: var(--fret); border-radius: 50%; }
 .touchpad .strum { --c: #e9e0f5; width: 100%; height: clamp(38px, 10vh, 52px); border-radius: 14px; }
 .touchpad .power-btn { --c: #00f0ff; width: clamp(38px, 10vh, 50px); height: clamp(38px, 10vh, 50px); border-radius: 50%; }
+/* The star button pulses while Star Power is ready. */
+.power-ready-on .touchpad .power-btn { animation: star-ready 0.6s ease-in-out infinite alternate; }
+@keyframes star-ready { from { box-shadow: 0 0 10px #00f0ff; } to { box-shadow: 0 0 34px #00f0ff, 0 0 60px #00f0ff88; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .power-ready-on .touchpad .power-btn { animation: none; box-shadow: 0 0 34px #00f0ff; } }
 .touchpad .pause-btn { --c: #c9c0d8; position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 32px; border-radius: 8px; font-size: 12px; }
 
 /* The HUD moves to the top so the thumbs never cover it. */
@@ -196,6 +216,8 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
   .songs { flex: 1 1 auto; max-height: none; }
   .detail { padding: 12px; gap: 8px; overflow: auto; }
   .detail h3 { font-size: 20px; }
+  /* Above the far end of the neck, where the notes come in. */
+  .power-ready:not(.compact) { top: 4%; padding: 6px 18px; }
   .song-select { position: relative; padding: 10px 14px; }
   .song-select > .back { position: absolute; top: 8px; left: 14px; min-height: 36px; padding: 6px 14px; }
   .song-select .message { margin: 6px 0 0; font-size: 13px; min-height: 0; }

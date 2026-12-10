@@ -15,7 +15,7 @@ import { controllerScreen } from './ui/controller';
 import { h } from './ui/dom';
 import { duelJoinScreen, duelSetupScreen } from './ui/duel';
 import { gameScreen } from './ui/game';
-import { addSongs, menuScreen, settingsScreen, songSelectScreen } from './ui/menus';
+import { addSongs, applyStyles, menuScreen, settingsScreen, songSelectScreen } from './ui/menus';
 import type { AppContext, Screen } from './ui/screen';
 
 async function main(): Promise<void> {
@@ -111,6 +111,7 @@ async function main(): Promise<void> {
     if (invite && !inGame && !ui.querySelector('.duel')) app.show(duelJoinScreen(app, invite));
   };
   window.addEventListener('hashchange', openInvite);
+  applyStyles(app);
   app.go.menu();
   openInvite();
 

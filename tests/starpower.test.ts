@@ -165,15 +165,25 @@ describe('Judge with Star Power', () => {
     for (let i = 0; i < 4; i++) play(judge, i);
     expect(judge.drainEvents().filter((e) => e.type === 'phrase')).toHaveLength(2);
     expect(judge.multiplier).toBe(1);
-    // Full energy is not enough: Star Power only switches on at 4x.
-    expect(judge.activatePower(track[3]!.time)).toBe(false);
-    for (let i = 4; i < 30; i++) play(judge, i);
+    // Half a bar is enough, whatever the multiplier.
+    expect(judge.activatePower(track[3]!.time)).toBe(true);
+    expect(judge.multiplier).toBe(2);
+    // Half a bar lasts 8 beats (4 s); the combo reaches 10 three seconds in: x2 becomes x4.
+    for (let i = 4; i < 10; i++) play(judge, i);
     expect(judge.multiplier).toBe(4);
-    expect(judge.activatePower(track[29]!.time)).toBe(true);
-    // x4 becomes x8 while Star Power lasts.
-    expect(judge.multiplier).toBe(8);
-    judge.update(track[29]!.time + 17);
+    judge.update(track[9]!.time + 17);
     expect(manager.active).toBe(false);
+  });
+
+  it('can still be switched on right after a miss resets the combo', () => {
+    const track = notes(10);
+    const manager = new StarPowerManager([phrase('a', [0]), phrase('b', [1])], beats);
+    const judge = new Judge(track, false, manager);
+    play(judge, 0);
+    play(judge, 1);
+    judge.strum(track[2]!.time + 0.3);
+    expect(judge.combo).toBe(0);
+    expect(judge.activatePower(track[2]!.time + 0.3)).toBe(true);
   });
 
   it('a missed note of a phrase gives no energy', () => {

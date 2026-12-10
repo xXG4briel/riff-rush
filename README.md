@@ -22,6 +22,8 @@ npm run build    # type-check and build into dist/
 | Star Power | Space | RB |
 | Pause | Esc | Start |
 
+**Settings** also picks the look: the neck (Classic wood, Synthwave or Midnight) and the notes and fret buttons (Classic; Minimal, with a black border, a coloured border and a black centre; Neon, hollow glowing tubes). On a wide screen a sample highway plays beside the settings to show the choice.
+
 Guitar controllers usually need remapping in **Controller**. Run **Calibration** once if notes feel early or late. In menus a gamepad uses strum to move, green to select and red to go back.
 
 ### Rules
@@ -31,7 +33,7 @@ Guitar controllers usually need remapping in **Controller**. Run **Calibration**
 - Sustains add 25 points per beat held, times the multiplier.
 - Single notes allow lower frets to stay held; chords need exactly their frets.
 - Strumming without a matching note breaks the combo. An empty rock meter ends the song.
-- **Star Power:** completing a phrase of star notes fills a quarter of the bar. With half a bar or more **and the multiplier at 4x**, press Space: the multiplier doubles (up to 8x) for about 8 seconds at 120 BPM (a full bar lasts 16 beats, so it follows the song's tempo). Phrases completed while it is on give no energy.
+- **Star Power:** completing a phrase of star notes fills a quarter of the bar. With half a bar or more, press Space (at any multiplier: a miss does not stop you): the multiplier doubles (up to 8x) for about 8 seconds at 120 BPM (a full bar lasts 16 beats, so it follows the song's tempo). Phrases completed while it is on give no energy.
 - **Lamps:** the four bulbs on the right rail light up on the way to 2x, the four over the rock meter on the way to 4x, and past 4x they turn purple (right side at 40 hits, both sides at 50). A mistake takes 5 hits off the bulbs instead of all of them. While Star Power is on they turn cyan and show its energy, going out as it drains.
 - Ten hits in a row turn the coming notes into stars; five mistakes in a row get you booed. A note played too early or too late darkens the neck for a moment.
 
@@ -66,7 +68,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`. In the repository, set **
 | `src/audio` | Audio clock, sound effects |
 | `src/net` | 1x1 duel: protocol, invite link, connection |
 | `src/input` | Keyboard and Gamepad API |
-| `src/render` | PixiJS highway |
+| `src/render` | PixiJS highway, neck styles and note skins |
 | `src/songs` | Loading songs from files, the saved library |
 | `src/ui` | Screens |
 

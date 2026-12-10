@@ -3,7 +3,8 @@ import { Session } from '../game/session';
 import { createBeatConverter } from '../chart/tempo';
 import type { JudgeEvent } from '../game/judge';
 import { StarPowerManager } from '../game/starpower';
-import { FRET_ACTIONS } from '../input/mapping';
+import type { ActionEvent } from '../input/input';
+import { DEFAULT_GAMEPAD_MAPPING, describeBinding, FRET_ACTIONS } from '../input/mapping';
 import type { Duel, Progress } from '../net/duel';
 import { Mirror, MIRROR_DELAY } from '../net/mirror';
 import type { Song } from '../songs/library';
@@ -12,12 +13,14 @@ import { duelResultScreen } from './duel';
 import { createTouchpad, isTouchDevice } from './touchpad';
 import { gauge } from './gauge';
 import { applause } from '../audio/applause';
-import { WAVE_END } from '../render/highway';
+import { INTRO_END } from '../render/highway';
 import { layoutFor } from '../render/projection';
 import { LampCharge, lamps, lampsLit, levelsFor, starLevels } from './lamps';
 import type { AppContext, Screen } from './screen';
 
 const NONE = [0, 0, 0, 0];
+/** How long the Star Power banner stays big before it shrinks to the top of the screen. */
+const READY_BANNER_MS = 2500;
 
 function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, session: Session): Screen {
   const { judge } = session;
@@ -69,6 +72,10 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const multiplier = h('div', { className: 'multiplier' });
   const combo = h('div');
   const powerHint = h('div', { className: 'power-hint' });
+  // Star Power ready: a big banner over the highway that names the button to press, then a small reminder.
+  const powerKey = h('span');
+  const powerReady = h('div', { className: 'power-ready', hidden: true, role: 'status' }, h('strong', { textContent: '★ Star Power ready ★' }), powerKey);
+  let readySince: number | null = null;
   const bulbs = lamps('row');
   const railBulbs = lamps('rail');
   const charge = new LampCharge();
@@ -93,7 +100,8 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
 
   const element = h(
     'section',
-    { className: match ? 'screen game split' : 'screen game' },
+    // Starts in intro: the HUD stays hidden while the song loads and until the neck has opened.
+    { className: match ? 'screen game split intro' : 'screen game intro' },
     h('div', { className: 'progress' }, progressFill),
     h(
       'div',
@@ -105,6 +113,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     ),
     railBulbs.element,
     center,
+    powerReady,
     versus,
     pauseMenu,
   );
@@ -118,6 +127,15 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   }
 
   const heldFrets = () => app.heldFrets();
+  /** The banner names the button of whatever the player last used. */
+  let lastSource: ActionEvent['source'] = touchpad ? 'touch' : 'key';
+  const activationPrompt = (): string => {
+    if (lastSource === 'touch') return 'Tap ★';
+    if (lastSource === 'key') return 'Press Space';
+    const binding = app.settings.gamepad.power;
+    const isDefault = binding.type === 'button' && DEFAULT_GAMEPAD_MAPPING.power.type === 'button' && binding.index === DEFAULT_GAMEPAD_MAPPING.power.index;
+    return `Press ${isDefault ? 'RB' : describeBinding(binding)}`;
+  };
 
   function togglePause(): void {
     if (!session) return;
@@ -217,9 +235,9 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       // The opening animation takes the whole lead-in, so the song starts when it ends.
       const intro = (at: number) => (at < 0 && session!.leadIn > 0 ? Math.min(1, Math.max(0, (at + session!.leadIn) / session!.leadIn)) : undefined);
       const powered = starPower.active;
-      // The lamps and the panel on the left wait for the wave over the fret buttons to finish.
+      // The lamps and the panel on the left wait until the neck has opened and the wave over the fret buttons is done.
       const waiting = intro(time);
-      element.classList.toggle('intro', waiting !== undefined && waiting < WAVE_END);
+      element.classList.toggle('intro', waiting !== undefined && waiting < INTRO_END);
       app.highway.draw({
         judge,
         time,
@@ -242,7 +260,14 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         bulbs.set(levelsFor('row', lit.row), lit.rowViolet, false);
         railBulbs.set(levelsFor('rail', lit.rail), lit.railViolet, false);
       }
-      setText(powerHint, powered ? 'Star Power!' : judge.canActivatePower ? 'Star Power ready: press Space' : starPower.canActivate ? 'Star Power: reach 4x' : starPower.energy.value > 0 ? `Star Power ${Math.round(starPower.energy.value * 100)}%` : '');
+      setText(powerHint, powered ? 'Star Power!' : judge.canActivatePower ? '' : starPower.energy.value > 0 ? `Star Power ${Math.round(starPower.energy.value * 100)}%` : '');
+      const ready = !powered && !judge.failed && !session.paused && judge.canActivatePower;
+      if (!ready) readySince = null;
+      else readySince ??= performance.now();
+      powerReady.hidden = !ready;
+      powerReady.classList.toggle('compact', readySince !== null && performance.now() - readySince > READY_BANNER_MS);
+      element.classList.toggle('power-ready-on', ready);
+      if (ready) setText(powerKey, activationPrompt());
       setText(score, String(judge.totalScore));
       // Nothing is shown until the first bonus: 1x is just the base score.
       setText(multiplier, judge.multiplier >= 2 ? `${judge.multiplier}x` : '');
@@ -296,7 +321,8 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         }
       } else if (over) app.show(resultScreen(app, song, difficulty, session));
     },
-    action({ action, down }) {
+    action({ action, down, source }) {
+      if (down) lastSource = source;
       if (action === 'pause') {
         if (down) togglePause();
       } else if (FRET_ACTIONS.includes(action) || action === 'power' || action === 'strumUp' || action === 'strumDown') {

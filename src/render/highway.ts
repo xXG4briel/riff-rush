@@ -3,18 +3,21 @@ import { LANE_COUNT, lanesOf } from '../chart/types';
 import type { Judge } from '../game/judge';
 import { Fire } from './fire';
 import { laneCenter, layoutFor, scaleAt, xAt, yAt, type Layout } from './projection';
+import { NOTE_SKINS, type NoteSkin } from './noteSkins';
+import type { NeckStyle, NoteStyle } from './styles';
 
 export const LANE_COLORS = [0x2cff7a, 0xff2d55, 0xffe53b, 0x2ec5ff, 0xff8a1f] as const;
 const NEAR = -0.1;
 /** Spacing of the decorative frets: one beat at 120 BPM. */
 const FRET_SECONDS = 0.5;
 const POP_SECONDS = 0.25;
-const MISTAKE_SECONDS = 0.25;
-/** How long the neck shakes after a note played off time. */
-const SHAKE_SECONDS = 0.5;
-/** How far the head of a fret rises, in button radii: on a hit, and while its sustain is held. */
-const POP_LIFT = 0.28;
-const HOLD_LIFT = 0.47;
+/** How long the neck stays dimmed after a note played off time, and how dark it gets at most. */
+const MISTAKE_SECONDS = 0.45;
+const MISTAKE_DARKNESS = 0.45;
+/** How long the neck sways after a note played off time. */
+const SHAKE_SECONDS = 0.7;
+/** Players who asked their system for less motion get the dimming only. */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 /** Colour of every note, fire and lightning while Star Power is on. */
 export const POWER_COLOR = 0x00f0ff;
 const SURGE_SECONDS = 0.7;
@@ -25,6 +28,10 @@ const WAVE_LENGTH = 0.2;
 const WAVE_HEIGHT = 1.1;
 /** When the wave has run over the last button, as a fraction of the intro. */
 export const WAVE_END = WAVE_START + (LANE_COUNT - 1) * WAVE_DELAY + WAVE_LENGTH;
+/** How much of the intro the neck takes to swing open to full size. */
+const OPENING_END = 0.6;
+/** When the opening animation is over (neck open and wave done): the HUD may show from then on. */
+export const INTRO_END = Math.max(WAVE_END, OPENING_END);
 
 /** What happens on a fret when its note is hit: the head always rises, `fire` adds flames. */
 export type HitEffect = 'pop' | 'fire';
@@ -44,6 +51,12 @@ export interface HighwayState {
 }
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+const smoothstep = (value: number) => {
+  const t = clamp01(value);
+  return t * t * (3 - 2 * t);
+};
+/** Rises quickly and smoothly to 1 by `attack`, then eases back to 0 at age 1. Never jumps. */
+const swell = (age: number, attack: number) => (age < attack ? smoothstep(age / attack) : 1 - smoothstep((age - attack) / (1 - attack)));
 const noise = (seed: number) => {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
   return value - Math.floor(value);
@@ -56,6 +69,8 @@ export class Highway {
   private readonly notes = new Graphics();
   private readonly fire = new Fire(LANE_COUNT);
   hitEffect: HitEffect = 'fire';
+  neckStyle: NeckStyle = 'wood';
+  noteStyle: NoteStyle = 'classic';
   private layout: Layout = layoutFor(1, 1);
   private flashes: number[] = Array(LANE_COUNT).fill(-Infinity);
   private mistakeAt = -Infinity;
@@ -129,7 +144,9 @@ export class Highway {
     this.drawMistake(state.time);
     this.drawNotes(state);
     this.drawPops(state);
-    if (this.hitEffect === 'fire') this.drawFlames(state.time);
+    // Some note styles make their own hit effect instead of flames.
+    if (this.hitEffect === 'fire' && this.skin.fire) this.drawFlames(state.time);
+    else this.fire.hide();
   }
 
   /** The neck unfolds from the middle at the start and dips down and shakes after a mistake. */
@@ -142,13 +159,14 @@ export class Highway {
     let fade = 1;
     if (state) {
       const age = (state.time - this.mistakeAt) / SHAKE_SECONDS;
-      if (age >= 0 && age < 1) {
-        const decay = Math.exp(-4.5 * age);
-        // Always down: it drops, springs back and settles, wobbling a little.
-        dip = height * 0.035 * decay * (1 - Math.cos(2 * Math.PI * 2.2 * age));
-        tilt = 0.022 * decay * Math.sin(2 * Math.PI * 3 * age);
+      if (age >= 0 && age < 1 && !reducedMotion.matches) {
+        // Fades to nothing by the end, so the sway never stops with a jump.
+        const decay = (1 - age) * (1 - age);
+        // A soft sag and a slow sway: it sinks a little, comes back and settles.
+        dip = height * 0.016 * decay * (1 - Math.cos(2 * Math.PI * 1.5 * age));
+        tilt = 0.01 * decay * Math.sin(2 * Math.PI * 1.5 * age);
       }
-      const opening = clamp01((state.intro ?? 1) / 0.6);
+      const opening = clamp01((state.intro ?? 1) / OPENING_END);
       const eased = 1 - Math.pow(1 - opening, 3);
       scale = 0.04 + 0.96 * eased;
       tilt += -0.8 * (1 - eased);
@@ -191,7 +209,7 @@ export class Highway {
         g.ellipse(x, l.strikeY, r, r * 0.36).fill(0x17181d);
         g.ellipse(x, l.strikeY, r * (1 + arc * 0.25), r * 0.36 * (1 + arc * 0.25)).stroke({ color: LANE_COLORS[lane]!, width: r * 0.1, alpha: arc });
       }
-      this.drawTarget(g, x, l.strikeY - lift, r, LANE_COLORS[lane]!, (held & (1 << lane)) !== 0 || arc > 0.6);
+      this.skin.target(g, x, l.strikeY - lift, r, LANE_COLORS[lane]!, (held & (1 << lane)) !== 0 || arc > 0.6);
     }
   }
 
@@ -232,32 +250,77 @@ export class Highway {
 
   private drawMistake(time: number): void {
     const age = (time - this.mistakeAt) / MISTAKE_SECONDS;
-    if (age >= 0 && age < 1) this.quad(this.board, -1, 1, NEAR, 1).fill({ color: 0x26262c, alpha: (1 - age) * 0.8 });
+    // Dims in over a few frames and fades out slowly, instead of flashing grey at once.
+    if (age >= 0 && age < 1) this.quad(this.board, -1, 1, NEAR, 1).fill({ color: 0x26262c, alpha: swell(age, 0.15) * MISTAKE_DARKNESS });
   }
 
-  /** Wooden neck with metal frets scrolling at note speed, one string per lane and chrome rails. */
+  /** The neck in the chosen style, then its side rails, which turn cyan with Star Power in every style. */
   private drawNeck(g: Graphics, time: number, travelTime: number): void {
+    if (this.neckStyle === 'neon') this.drawNeonNeck(g, time, travelTime);
+    else if (this.neckStyle === 'midnight') this.drawMidnightNeck(g, time, travelTime);
+    else this.drawWoodNeck(g, time, travelTime);
+    this.drawRails(g, time);
+  }
+
+  /** Calls `line` for every beat line on the neck: one per beat at 120 BPM, scrolling at note speed. */
+  private beatLines(time: number, travelTime: number, line: (z: number) => void): void {
+    const phase = ((time % FRET_SECONDS) + FRET_SECONDS) % FRET_SECONDS;
+    for (let z = -phase / travelTime; z < 1; z += FRET_SECONDS / travelTime) if (z >= NEAR) line(z);
+  }
+
+  /** Classic: dark wood with metal frets scrolling at note speed and one string per lane. */
+  private drawWoodNeck(g: Graphics, time: number, travelTime: number): void {
     this.quad(g, -1, 1, NEAR, 1).fill(0x100906);
     // Wood grain: fixed pseudo-random streaks along the neck.
     for (let i = 0; i < 46; i++) {
       const across = -0.98 + ((i * 0.618) % 1) * 1.94;
       this.quad(g, across, across + 0.004 + (i % 5) * 0.004, NEAR, 1).fill({ color: i % 3 === 0 ? 0x000000 : 0x6b3a20, alpha: 0.35 });
     }
-
-    const phase = ((time % FRET_SECONDS) + FRET_SECONDS) % FRET_SECONDS;
-    for (let z = -phase / travelTime; z < 1; z += FRET_SECONDS / travelTime) {
-      if (z < NEAR) continue;
+    this.beatLines(time, travelTime, (z) => {
       this.quad(g, -1, 1, z - 0.012, z).fill({ color: 0x000000, alpha: 0.5 });
       this.quad(g, -1, 1, z, z + 0.012).fill(0xb9bccb);
       this.quad(g, -1, 1, z + 0.003, z + 0.006).fill(0xffffff);
-    }
-
+    });
     for (let lane = 0; lane < LANE_COUNT; lane++) {
       const c = laneCenter(lane);
       this.quad(g, c - 0.009, c + 0.009, NEAR, 1).fill({ color: 0x000000, alpha: 0.5 });
       this.quad(g, c - 0.004, c + 0.004, NEAR, 1).fill(0xd8dbe6);
     }
+  }
 
+  /** Synthwave: deep purple with a neon grid, pink beat lines and cyan lane lines, glowing toward the horizon. */
+  private drawNeonNeck(g: Graphics, time: number, travelTime: number): void {
+    this.quad(g, -1, 1, NEAR, 1).fill(0x0b0418);
+    // A purple haze far away, like a sunset over the grid.
+    this.quad(g, -1, 1, 0.55, 1).fill({ color: 0x3a0f52, alpha: 0.35 });
+    this.quad(g, -1, 1, 0.8, 1).fill({ color: 0x6a1a7a, alpha: 0.3 });
+    this.beatLines(time, travelTime, (z) => {
+      this.quad(g, -1, 1, z - 0.01, z + 0.01).fill({ color: 0xff2d95, alpha: 0.18 });
+      this.quad(g, -1, 1, z - 0.003, z + 0.003).fill({ color: 0xff2d95, alpha: 0.85 });
+    });
+    // Lines between the lanes rather than strings over them.
+    for (let lane = 0; lane <= LANE_COUNT; lane++) {
+      const c = laneCenter(lane) - 0.2;
+      if (Math.abs(c) > 0.99) continue;
+      this.quad(g, c - 0.012, c + 0.012, NEAR, 1).fill({ color: 0x00f0ff, alpha: 0.12 });
+      this.quad(g, c - 0.003, c + 0.003, NEAR, 1).fill({ color: 0x00f0ff, alpha: 0.6 });
+    }
+  }
+
+  /** Midnight: flat matte black with faint lines, nothing to distract from the notes. */
+  private drawMidnightNeck(g: Graphics, time: number, travelTime: number): void {
+    this.quad(g, -1, 1, NEAR, 1).fill(0x0b0b0e);
+    for (let lane = 0; lane < LANE_COUNT; lane += 2) {
+      // Every other lane slightly lighter, so the lanes read without lines.
+      const c = laneCenter(lane);
+      this.quad(g, c - 0.2, c + 0.2, NEAR, 1).fill({ color: 0xffffff, alpha: 0.025 });
+    }
+    this.beatLines(time, travelTime, (z) => {
+      this.quad(g, -1, 1, z - 0.002, z + 0.002).fill({ color: 0xffffff, alpha: 0.12 });
+    });
+  }
+
+  private drawRails(g: Graphics, time: number): void {
     for (const edge of [-1, 1]) {
       if (this.power) {
         const pulse = 0.5 + 0.5 * Math.sin(time * 9);
@@ -265,66 +328,29 @@ export class Highway {
         this.quad(g, edge - 0.05, edge + 0.05, NEAR, 1).fill(0x05222c);
         this.quad(g, edge - 0.03, edge + 0.02, NEAR, 1).fill(0x0d8da0);
         this.quad(g, edge - 0.012, edge - 0.002, NEAR, 1).fill(0xb8ffff);
-        continue;
+      } else if (this.neckStyle === 'neon') {
+        this.quad(g, edge - 0.16, edge + 0.16, NEAR, 1).fill({ color: 0xff2d95, alpha: 0.08 });
+        this.quad(g, edge - 0.035, edge + 0.035, NEAR, 1).fill(0x3a0b2a);
+        this.quad(g, edge - 0.018, edge + 0.018, NEAR, 1).fill(0xff2d95);
+        this.quad(g, edge - 0.005, edge + 0.005, NEAR, 1).fill(0xffd0ea);
+      } else if (this.neckStyle === 'midnight') {
+        this.quad(g, edge - 0.012, edge + 0.012, NEAR, 1).fill(0x3a3a44);
+      } else {
+        this.quad(g, edge - 0.05, edge + 0.05, NEAR, 1).fill(0x222228);
+        this.quad(g, edge - 0.03, edge + 0.02, NEAR, 1).fill(0x73737f);
+        this.quad(g, edge - 0.012, edge - 0.002, NEAR, 1).fill(0xb4b4be);
       }
-      this.quad(g, edge - 0.05, edge + 0.05, NEAR, 1).fill(0x222228);
-      this.quad(g, edge - 0.03, edge + 0.02, NEAR, 1).fill(0x73737f);
-      this.quad(g, edge - 0.012, edge - 0.002, NEAR, 1).fill(0xb4b4be);
     }
   }
 
-  /** Flat oval button: coloured rim, very dark ring and dark centre, which lights up while held. */
-  private drawTarget(g: Graphics, x: number, y: number, r: number, color: number, down: boolean): void {
-    const ry = r * 0.36;
-    g.ellipse(x, y + r * 0.09, r, ry).fill({ color: 0x000000, alpha: 0.55 });
-    g.ellipse(x, y, r, ry).fill(color);
-    g.ellipse(x, y - r * 0.02, r * 0.78, ry * 0.76).fill(0x17181d);
-    g.ellipse(x, y - r * (down ? 0.02 : 0.05), r * 0.52, ry * 0.5).fill(down ? color : 0x3b3d46);
-    if (down) g.ellipse(x, y - r * 0.04, r * 0.26, ry * 0.24).fill({ color: 0xffffff, alpha: 0.75 });
+  /** The look of the notes and buttons, from the note style. */
+  private get skin(): NoteSkin {
+    return NOTE_SKINS[this.noteStyle];
   }
 
-  /** Domed oval gem: white base, coloured body and a white oval with a black rim on top. */
-  private drawGem(g: Graphics, x: number, y: number, r: number, color: number): void {
-    // Every vertical measure uses `v`, so the gem can be flattened without narrowing it.
-    const v = r * 0.7;
-    g.ellipse(x, y + v * 0.14, r * 1.06, v * 0.52).fill({ color: 0x000000, alpha: 0.5 });
-    g.ellipse(x, y + v * 0.08, r, v * 0.52).fill(0x9a9da8);
-    g.ellipse(x, y, r, v * 0.52).fill(0xf4f5fa);
-    this.dome(g, x, y - v * 0.05, r * 0.82, v * 0.34, v * 0.86).fill(color);
-    // Shine on the upper left of the dome.
-    g.ellipse(x - r * 0.4, y - v * 0.31, r * 0.2, v * 0.1).fill({ color: 0xffffff, alpha: 0.45 });
-    g.ellipse(x, y - v * 0.52, r * 0.5, v * 0.26).fill(0x08080c);
-    g.ellipse(x, y - v * 0.54, r * 0.33, v * 0.15).fill(0xf4f5fa);
-  }
-
-  /** Star-shaped gem, lying on the neck, worn by the notes of a Star Power phrase. */
-  private drawStar(g: Graphics, x: number, y: number, r: number, color: number): void {
-    const points = (radius: number, lift: number) =>
-      Array.from({ length: 10 }, (_, i) => {
-        const angle = (i * Math.PI) / 5 - Math.PI / 2;
-        const reach = i % 2 === 0 ? radius : radius * 0.52;
-        return [x + Math.cos(angle) * reach, y - lift + Math.sin(angle) * reach * 0.5];
-      }).flat();
-    g.poly(points(r * 1.45, -r * 0.1)).fill({ color: 0x000000, alpha: 0.5 });
-    g.poly(points(r * 1.4, 0)).fill(0xf4f5fa);
-    g.poly(points(r * 1.08, r * 0.08)).fill(color);
-    g.ellipse(x, y - r * 0.12, r * 0.4, r * 0.17).fill(0x08080c);
-    g.ellipse(x, y - r * 0.14, r * 0.26, r * 0.1).fill(0xf4f5fa);
-  }
-
-  /** Half sphere seen from above: curved top over an elliptical bottom edge. */
-  private dome(g: Graphics, x: number, y: number, rx: number, ry: number, height: number): Graphics {
-    return g
-      .moveTo(x - rx, y)
-      .bezierCurveTo(x - rx, y - height, x + rx, y - height, x + rx, y)
-      .bezierCurveTo(x + rx, y + ry * 1.33, x - rx, y + ry * 1.33, x - rx, y)
-      .closePath();
-  }
-
-  /** The head of the button rises a little out of its ring, higher while the sustain is held, and shows the note colour. */
+  /** A hit or a held sustain on each fret button, drawn by the note style. */
   private drawPops({ time, judge }: HighwayState): void {
     const l = this.layout;
-    const g = this.notes;
     const r = l.halfWidth * 0.175;
     const holding = judge.sustains.reduce((mask, s) => mask | s.mask, 0);
     for (let lane = 0; lane < LANE_COUNT; lane++) {
@@ -333,25 +359,7 @@ export class Highway {
       const popping = age >= 0 && age < 1;
       const held = (holding & (1 << lane)) !== 0 && since >= 0;
       if (!popping && !held) continue;
-      const x = xAt(l, laneCenter(lane), 0);
-      const y = l.strikeY;
-      const color = LANE_COLORS[lane]!;
-      // Up fast, down slower.
-      const pop = popping ? POP_LIFT * Math.sin(Math.PI * Math.sqrt(age)) : 0;
-      const hold = held ? HOLD_LIFT * clamp01(since / 0.1) : 0;
-      const lift = r * Math.max(pop, hold);
-      const head = r * 0.62;
-      const ry = head * 0.38;
-      if (popping) g.ellipse(x, y, r * (1.05 + age * 0.35), r * (0.4 + age * 0.14)).stroke({ color, width: r * 0.08, alpha: 1 - age });
-      // The shaft under the raised head, then its metal top with a circle of the note colour in the middle.
-      g.ellipse(x, y, head, ry).fill(0x17181d);
-      g.rect(x - head, y - lift, head * 2, lift).fill(0x3b3d46);
-      g.ellipse(x, y - lift, head, ry).fill(0x5d606c);
-      g.ellipse(x, y - lift, head * 0.84, ry * 0.84).fill(0x17181d);
-      const grow = clamp01(since / 0.06);
-      g.ellipse(x, y - lift, head * 0.8 * grow, ry * 0.8 * grow).fill({ color, alpha: 0.35 });
-      g.ellipse(x, y - lift, head * 0.56 * grow, ry * 0.56 * grow).fill(color);
-      g.ellipse(x, y - lift - ry * 0.12, head * 0.24 * grow, ry * 0.24 * grow).fill({ color: 0xffffff, alpha: 0.75 });
+      this.skin.pop(this.notes, xAt(l, laneCenter(lane), 0), l.strikeY, r, LANE_COLORS[lane]!, { age: popping ? age : null, since, held });
     }
   }
 
@@ -387,15 +395,14 @@ export class Highway {
           const from = Math.max(active ? 0 : NEAR, head);
           const to = Math.min(1, tail);
           if (to > from) {
-            this.quad(g, c - 0.05, c + 0.05, from, to).fill({ color: state === 'missed' ? 0x555566 : color, alpha: active ? 0.95 : 0.6 });
-            if (active) this.quad(g, c - 0.015, c + 0.015, from, to).fill(0xffffff);
+            this.skin.tail((half) => this.quad(g, c - half, c + half, from, to), state === 'missed' ? 0x555566 : color, active);
           }
         }
 
         if (state === 'hit' || head < NEAR) continue;
         const radius = l.halfWidth * 0.16 * scaleAt(head);
-        const draw = state === 'pending' && isStar?.(i) ? this.drawStar : this.drawGem;
-        draw.call(this, g, xAt(l, c, head), yAt(l, head), radius, state === 'missed' ? 0x555566 : color);
+        const draw = state === 'pending' && isStar?.(i) ? this.skin.star : this.skin.gem;
+        draw(g, xAt(l, c, head), yAt(l, head), radius, state === 'missed' ? 0x555566 : color);
       }
     }
   }

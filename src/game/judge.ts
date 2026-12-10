@@ -44,9 +44,6 @@ export function rate(delta: number): Rating | null {
   return null;
 }
 
-/** The multiplier the player must be at to switch Star Power on. */
-export const STAR_POWER_MULTIPLIER = 4;
-
 export function multiplierFor(combo: number): number {
   return Math.min(4, 1 + Math.floor(combo / 10));
 }
@@ -159,9 +156,9 @@ export class Judge {
     return !this.failed && this.canActivatePower && this.starPower.activate(time);
   }
 
-  /** Star Power needs enough energy and the multiplier at its top (4x). */
+  /** Star Power only needs enough energy (half a bar): the combo does not matter, so a miss never locks it. */
   get canActivatePower(): boolean {
-    return multiplierFor(this.combo) >= STAR_POWER_MULTIPLIER && this.starPower.canActivate;
+    return this.starPower.canActivate;
   }
 
   /** Resyncs held frets and drops sustains, e.g. when resuming from pause. */
