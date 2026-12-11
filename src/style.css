@@ -271,3 +271,37 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
   .menu { padding: 4px; }
   .panel { padding: 14px; }
 }
+
+/* First-visit tutorial: a ring around the next thing to click, an arrow and a bubble. */
+.tutor { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+.tutor[hidden], .tutor [hidden] { display: none; }
+.tutor-ring { position: fixed; border: 2px solid var(--amber); box-shadow: 0 0 0 4px rgb(255 176 0 / 0.25), 0 0 24px var(--amber); animation: tutor-pulse 1.2s ease-in-out infinite; }
+.tutor-arrow { --dx: 0px; --dy: 8px; position: fixed; width: 36px; height: 36px; font-size: 32px; line-height: 36px; text-align: center; color: var(--amber); text-shadow: 0 0 12px var(--amber); animation: tutor-bounce 0.8s ease-in-out infinite alternate; }
+.tutor-arrow[data-dir='up'] { --dy: -8px; rotate: 180deg; }
+.tutor-arrow[data-dir='left'] { --dx: -8px; --dy: 0px; rotate: 90deg; }
+.tutor-arrow[data-dir='right'] { --dx: 8px; --dy: 0px; rotate: -90deg; }
+.tutor-bubble { position: fixed; max-width: min(360px, calc(100vw - 24px)); padding: 12px 16px 6px; background: rgb(14 14 16 / 0.97); border: 1px solid var(--amber); border-left: 3px solid var(--amber); box-shadow: 0 8px 32px #000; pointer-events: auto; }
+.tutor-bubble strong { font-family: var(--heading); text-transform: uppercase; letter-spacing: 0.12em; font-size: 12px; color: var(--amber); }
+.tutor-bubble p { margin: 4px 0 2px; font-size: 15px; line-height: 1.4; }
+.tutor-bubble button.subtle { padding: 6px 0; }
+@keyframes tutor-pulse { 50% { box-shadow: 0 0 0 8px rgb(255 176 0 / 0.1), 0 0 32px var(--amber); } }
+@keyframes tutor-bounce { to { translate: var(--dx) var(--dy); } }
+@media (prefers-reduced-motion: reduce) { .tutor-ring, .tutor-arrow { animation: none; } }
+
+/* Play mode: the song name over a spinning vinyl record, centred above the far end of the neck (34.5% down, see projection.ts). */
+.game .hud.now-playing { top: auto; bottom: calc(100% - 34%); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; width: min(22vh, 200px); pointer-events: none; }
+.now-playing .np-title, .now-playing .np-artist { width: max-content; max-width: min(60vw, 520px); text-align: center; }
+.np-title { font-size: clamp(14px, 2.6vh, 24px); font-weight: 700; color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-artist { margin-bottom: 6px; font-size: 13px; color: var(--muted); text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vinyl { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 8px 24px #000, 0 0 0 2px #3a3a44, 0 0 18px #c1121f33;
+  background:
+    conic-gradient(from 30deg, #ffffff00 0deg, #ffffff2a 20deg, #ffffff00 50deg, #ffffff00 180deg, #ffffff20 200deg, #ffffff00 230deg),
+    repeating-radial-gradient(circle, #0d0d10 0 2px, #222228 2px 3px),
+    #0b0b0d;
+  animation: vinyl-spin 1.8s linear infinite; }
+.vinyl-label { position: absolute; inset: 33%; border-radius: 50%; background: radial-gradient(circle, #050505 0 7%, #ffb000 8% 10%, var(--accent) 11% 100%); box-shadow: inset 0 0 0 3px #00000055; }
+.vinyl-label::after { content: 'RIFF RUSH'; position: absolute; top: 22%; width: 100%; text-align: center; font: 700 clamp(6px, 1vh, 10px) var(--heading); letter-spacing: 0.1em; color: #fff; }
+.stopped .vinyl { animation-play-state: paused; }
+@keyframes vinyl-spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .vinyl { animation-duration: 6s; } }
+.game.touch .np-artist { display: none; }

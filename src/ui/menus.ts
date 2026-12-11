@@ -27,6 +27,7 @@ export function menuScreen(app: AppContext): Screen {
         button('Settings', () => app.go.settings()),
         button('Calibration', () => app.go.calibration()),
         button('Controller', () => app.go.controller()),
+        button('Tutorial', () => app.startTutorial()),
         ...(isTouchDevice() && document.fullscreenEnabled ? [button('Fullscreen', () => void goLandscape())] : []),
       ),
       h('p', { className: 'hint keys', textContent: 'Frets A S D F G · Strum Enter / ↑ ↓ · Pause Esc' }),

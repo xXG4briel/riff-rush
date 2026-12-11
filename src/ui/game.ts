@@ -108,6 +108,14 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const versus = h('div', { className: 'versus', hidden: !match });
   /** The "Blue glow" Star Power effect: a gradient flash over the screen, then glowing edges. */
   const glow = h('div', { className: 'power-glow' });
+  // Play mode only: the song name over a spinning record above the far end of the neck; it stops while paused or after a fail.
+  const nowPlaying = match || practice ? null : h(
+    'div',
+    { className: 'hud now-playing' },
+    h('div', { className: 'np-title', textContent: song.name, title: song.name }),
+    h('div', { className: 'np-artist', textContent: song.artist }),
+    h('div', { className: 'vinyl', ariaHidden: 'true' }, h('div', { className: 'vinyl-label' })),
+  );
   glow.dataset.effect = app.settings.powerEffect;
 
   const pauseMenu = h(
@@ -135,6 +143,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       powerHint,
     ),
     railBulbs.element,
+    nowPlaying,
     center,
     powerReady,
     versus,
@@ -292,6 +301,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         intro: intro(time),
       });
       element.classList.toggle('powered', powered);
+      element.classList.toggle('stopped', session.paused || judge.failed || time < 0);
       const lit = lampsLit(charge.value);
       // Star Power on: the bulbs turn cyan and show its energy, going out as it drains. Off: they show the streak, purple past 4x.
       if (powered && !wasPowered) energyAtStart = Math.max(starPower.energy.value, 0.01);

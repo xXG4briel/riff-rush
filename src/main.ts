@@ -15,6 +15,7 @@ import { controllerScreen } from './ui/controller';
 import { h } from './ui/dom';
 import { duelJoinScreen, duelSetupScreen } from './ui/duel';
 import { gameScreen } from './ui/game';
+import { Tutorial, tutorialDone } from './ui/tutorial';
 import { addSongs, applyStyles, menuScreen, settingsScreen, songSelectScreen } from './ui/menus';
 import type { AppContext, Screen } from './ui/screen';
 
@@ -52,6 +53,10 @@ async function main(): Promise<void> {
     rival,
     // Songs saved on earlier visits; files the player adds join them.
     songs: await loadStoredSongs(),
+    startTutorial: () => {
+      tutorial.start();
+      app.go.menu();
+    },
     heldFrets: () => FRET_ACTIONS.reduce((mask, action, lane) => (held.has(action) ? mask | (1 << lane) : mask), 0),
     show(next) {
       screen?.dispose?.();
@@ -112,13 +117,17 @@ async function main(): Promise<void> {
   };
   window.addEventListener('hashchange', openInvite);
   applyStyles(app);
+  const tutorial = new Tutorial(app);
   app.go.menu();
   openInvite();
+  // First visit with an empty library: walk the player to their first song.
+  if (!tutorialDone() && app.songs.length === 0 && !parseInvite(location.hash)) tutorial.start();
 
   pixi.ticker.add(() => {
     input.poll();
     if (!inGame) app.highway.draw(null);
     screen?.frame?.();
+    tutorial.frame();
   });
 }
 

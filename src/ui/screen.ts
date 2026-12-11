@@ -28,6 +28,8 @@ export interface AppContext {
   show(screen: Screen): void;
   /** Frets currently held, as a lane bit mask. */
   heldFrets(): number;
+  /** Runs the first-visit walkthrough again. */
+  startTutorial(): void;
   go: {
     menu(): void;
     /** `practice` picks the list's mode; left out, the list keeps the last one. */
