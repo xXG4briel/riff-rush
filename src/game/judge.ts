@@ -67,6 +67,8 @@ export class Judge {
   overstrums = 0;
   meter = METER_START;
   failed = false;
+  /** Practice: the meter still moves, but emptying it does not end the song. */
+  noFail = false;
   sustains: Sustain[] = [];
 
   private held = 0;
@@ -246,7 +248,7 @@ export class Judge {
     this.combo = 0;
     if (this.failed) return;
     this.meter = Math.max(0, this.meter - amount);
-    if (this.meter <= EPSILON) {
+    if (this.meter <= EPSILON && !this.noFail) {
       this.meter = 0;
       this.failed = true;
       this.events.push({ type: 'fail' });

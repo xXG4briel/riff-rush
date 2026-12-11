@@ -39,6 +39,13 @@ export interface StarPhrase {
   noteIds: number[];
 }
 
+/** A named part of the song (intro, verse, solo…), from the chart's [Events]. */
+export interface Section {
+  name: string;
+  /** Seconds of audio where the section starts. */
+  time: number;
+}
+
 export interface Chart {
   resolution: number;
   offset: number;
@@ -47,6 +54,8 @@ export interface Chart {
   tracks: Partial<Record<Difficulty, Note[]>>;
   /** Star Power phrases of each track; absent when the chart has none. */
   phrases?: Partial<Record<Difficulty, StarPhrase[]>>;
+  /** Named sections, in order; absent when the chart has none. */
+  sections?: Section[];
 }
 
 export function lanesOf(mask: number): number[] {

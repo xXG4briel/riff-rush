@@ -4,7 +4,7 @@ import type { Judge } from '../game/judge';
 import { Fire } from './fire';
 import { laneCenter, layoutFor, scaleAt, xAt, yAt, type Layout } from './projection';
 import { NOTE_SKINS, type NoteSkin } from './noteSkins';
-import type { NeckStyle, NoteStyle } from './styles';
+import type { HighwayNeck, NoteStyle, PowerEffect } from './styles';
 
 export const LANE_COLORS = [0x2cff7a, 0xff2d55, 0xffe53b, 0x2ec5ff, 0xff8a1f] as const;
 const NEAR = -0.1;
@@ -21,6 +21,59 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 /** Colour of every note, fire and lightning while Star Power is on. */
 export const POWER_COLOR = 0x00f0ff;
 const SURGE_SECONDS = 0.7;
+/** Time between two lightning bolts while Star Power is on, in seconds: random within this range. */
+const BOLT_GAP = [0.06, 0.22] as const;
+/** How long one bolt stays, in seconds: random within this range. */
+const BOLT_LIFE = [0.14, 0.3] as const;
+
+/** A lightning bolt, in neck coordinates (across, z) so it keeps its place in perspective. Its shape is fixed for its whole life. */
+interface Bolt {
+  born: number;
+  life: number;
+  /** Main channel then branches: each a flat list of across, z pairs. */
+  paths: number[][];
+  /** 1 for the main channel, thinner for branches. */
+  weights: number[];
+}
+
+const between = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo);
+
+/** Midpoint displacement: splits every segment and pushes its middle sideways, `depth` times. */
+function jagged(from: [number, number], to: [number, number], roughness: number, depth: number): number[] {
+  let points: [number, number][] = [from, to];
+  let spread = roughness;
+  for (let d = 0; d < depth; d++) {
+    const next: [number, number][] = [points[0]!];
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1]!;
+      const [bx, bz] = points[i]!;
+      next.push([(ax + bx) / 2 + (Math.random() - 0.5) * spread, (az + bz) / 2 + (Math.random() - 0.5) * spread * 0.25], points[i]!);
+    }
+    points = next;
+    spread *= 0.55;
+  }
+  return points.flat();
+}
+
+/**
+ * A bolt from far down the neck toward the player, with a few branches that split
+ * off and die out. `across` is where it runs: beside the neck, or over it for the big strikes.
+ */
+function makeBolt(born: number, across: number, near: number, far: number, branches: number): Bolt {
+  const main = jagged([across + (Math.random() - 0.5) * 0.1, far], [across + (Math.random() - 0.5) * 0.2, near], 0.22, 5);
+  const paths = [main];
+  const weights = [1];
+  for (let b = 0; b < branches; b++) {
+    // A branch leaves from a point of the main channel and heads off at an angle.
+    const at = 2 * Math.floor(Math.random() * (main.length / 2 - 4) + 2);
+    const x = main[at]!;
+    const z = main[at + 1]!;
+    const away = (Math.random() < 0.5 ? -1 : 1) * between([0.08, 0.22]);
+    paths.push(jagged([x, z], [x + away, Math.max(NEAR, z - between([0.08, 0.25]))], 0.1, 3));
+    weights.push(0.45);
+  }
+  return { born, life: between(BOLT_LIFE), paths, weights };
+}
 /** The opening wave, as fractions of the intro: when it starts, the gap between buttons, how long one button takes, and its height in radii. */
 const WAVE_START = 0.05;
 const WAVE_DELAY = 0.06;
@@ -42,7 +95,7 @@ export interface HighwayState {
   time: number;
   travelTime: number;
   held: number;
-  /** Star Power is on: cyan notes and neck, blue fire and lightning. */
+  /** Star Power is on: cyan notes and fire, plus whatever the power effect adds. */
   power?: boolean;
   /** Notes of Star Power phrases are drawn as stars. */
   isStar?: (noteIndex: number) => boolean;
@@ -69,12 +122,16 @@ export class Highway {
   private readonly notes = new Graphics();
   private readonly fire = new Fire(LANE_COUNT);
   hitEffect: HitEffect = 'fire';
-  neckStyle: NeckStyle = 'wood';
+  neckStyle: HighwayNeck = 'wood';
   noteStyle: NoteStyle = 'classic';
   private layout: Layout = layoutFor(1, 1);
   private flashes: number[] = Array(LANE_COUNT).fill(-Infinity);
   private mistakeAt = -Infinity;
   private surgeAt = -Infinity;
+  /** What Star Power looks like on the neck. The gradient lives on the page (see the game screen), so here it only tints the neck. */
+  powerEffect: PowerEffect = 'lightning';
+  private bolts: Bolt[] = [];
+  private nextBoltAt = -Infinity;
   private dimmed = false;
   private power = false;
   /** Everything that belongs to the neck, so it can be moved aside from the backdrop. */
@@ -97,11 +154,20 @@ export class Highway {
     this.flashes.fill(-Infinity);
     this.mistakeAt = -Infinity;
     this.surgeAt = -Infinity;
+    this.bolts = [];
+    this.nextBoltAt = -Infinity;
   }
 
   /** A wave of light over the neck when Star Power switches on. */
   surge(time: number): void {
     this.surgeAt = time;
+    if (this.powerEffect !== 'lightning') return;
+    // The opening strike: bolts down both rails and two over the neck itself.
+    for (const side of [-1, 1]) {
+      this.bolts.push(makeBolt(time, side * 1.12, NEAR, 1, 4));
+      this.bolts.push(makeBolt(time + 0.05, side * 0.45, 0.02, 0.95, 3));
+    }
+    this.nextBoltAt = time + 0.25;
   }
 
   /** Splits the screen with another highway. */
@@ -192,9 +258,7 @@ export class Highway {
     const l = this.layout;
     const g = this.board;
     this.drawNeck(g, time, travelTime);
-    if (this.power) this.drawLightning(g, time);
-    const surge = (time - this.surgeAt) / SURGE_SECONDS;
-    if (surge >= 0 && surge < 1) this.quad(g, -1, 1, NEAR, 1).fill({ color: POWER_COLOR, alpha: (1 - surge) * 0.4 });
+    this.drawPowerEffect(g, time);
     this.quad(g, -1, 1, -0.07, 0.07).fill({ color: 0x000000, alpha: 0.45 });
 
     for (let lane = 0; lane < LANE_COUNT; lane++) {
@@ -213,38 +277,68 @@ export class Highway {
     }
   }
 
-  /** Neon lightning crackling along both sides of the neck. It strikes at about 16 frames per second. */
+  /**
+   * Star Power on the neck: a flash when it starts, then lightning or a cyan glow
+   * rising from the far end. "Off" leaves the neck alone: only the notes (and their
+   * fire) turn cyan.
+   */
+  private drawPowerEffect(g: Graphics, time: number): void {
+    if (this.powerEffect === 'off') return;
+    const surge = (time - this.surgeAt) / SURGE_SECONDS;
+    if (surge >= 0 && surge < 1) this.quad(g, -1, 1, NEAR, 1).fill({ color: POWER_COLOR, alpha: (1 - surge) * (this.powerEffect === 'gradient' ? 0.3 : 0.4) });
+    if (this.powerEffect === 'gradient') {
+      if (!this.power) return;
+      // Bands of cyan, stronger toward the horizon: a gradient that breathes slowly.
+      const breathe = 0.75 + 0.25 * Math.sin(time * 4);
+      for (let band = 0; band < 8; band++) {
+        const near = 0.25 + band * 0.1;
+        this.quad(g, -1, 1, near, near + 0.1).fill({ color: POWER_COLOR, alpha: 0.025 * (band + 1) * breathe });
+      }
+      return;
+    }
+    this.drawLightning(g, time);
+  }
+
+  /** Neon lightning along both sides of the neck: branching bolts that strike, flicker and fade. */
   private drawLightning(g: Graphics, time: number): void {
+    if (!this.power) {
+      this.bolts = [];
+      return;
+    }
+    if (time >= this.nextBoltAt) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      this.bolts.push(makeBolt(time, side * between([1.06, 1.22]), NEAR + Math.random() * 0.2, between([0.6, 1]), Math.floor(between([1, 4]))));
+      this.nextBoltAt = time + between(BOLT_GAP);
+    }
+    // Pausing rewinds the song: bolts from the future go too.
+    this.bolts = this.bolts.filter((b) => time < b.born + b.life && time >= b.born - 1);
     const l = this.layout;
-    const frame = Math.floor(time * 16);
-    const widen = l.halfWidth * 0.008;
-    for (const side of [-1, 1]) {
-      for (let bolt = 0; bolt < 2; bolt++) {
-        const seed = frame * 13 + bolt * 71 + (side + 1) * 29;
-        // Some frames are dark, which makes it flicker.
-        if (noise(seed) < 0.18) continue;
-        const start = noise(seed + 1) * 0.35;
-        const length = 0.45 + noise(seed + 2) * 0.55;
-        const base = side * (1.14 + bolt * 0.14);
-        const points: number[] = [];
-        const fork: number[] = [];
-        const steps = 11;
-        for (let i = 0; i <= steps; i++) {
-          const z = NEAR + start + (i / steps) * length * (1 - NEAR - start);
-          const across = base + (noise(seed + 10 + i) - 0.5) * 0.2;
-          points.push(xAt(l, across, z), yAt(l, z));
-          if (i === 5) fork.push(xAt(l, across, z), yAt(l, z));
-          if (i > 5 && i < 9) fork.push(xAt(l, across + side * 0.04 * (i - 5) + (noise(seed + 40 + i) - 0.5) * 0.1, z), yAt(l, z));
-        }
-        const strokes = [points, fork];
-        for (const path of strokes) {
-          for (const [color, width, alpha] of [[POWER_COLOR, 7, 0.22], [POWER_COLOR, 3, 0.75], [0xffffff, 1.2, 1]] as const) {
-            g.moveTo(path[0]!, path[1]!);
-            for (let i = 2; i < path.length; i += 2) g.lineTo(path[i]!, path[i + 1]!);
-            g.stroke({ color, width: width * widen * 0.45 + width * 0.35, alpha });
+    const unit = l.halfWidth * 0.01;
+    for (const bolt of this.bolts) {
+      const age = (time - bolt.born) / bolt.life;
+      if (age < 0) continue;
+      // White hot when it strikes, then fading with a flicker.
+      const flicker = age < 0.15 ? 1 : (1 - age) * (0.6 + 0.4 * noise(Math.floor(time * 40) + bolt.born * 97));
+      // A fresh strike lights up the neck on its side.
+      const across = bolt.paths[0]![0]!;
+      if (age < 0.4) {
+        const edge = Math.sign(across) || 1;
+        const reach = Math.min(0.6, Math.abs(across) * 0.5);
+        this.quad(g, edge > 0 ? 1 - reach : -1, edge > 0 ? 1 : -1 + reach, NEAR, 1).fill({ color: POWER_COLOR, alpha: 0.1 * (1 - age / 0.4) });
+      }
+      bolt.paths.forEach((path, p) => {
+        const weight = bolt.weights[p]!;
+        for (const [color, width, alpha] of [[POWER_COLOR, 12, 0.22], [POWER_COLOR, 5, 0.75], [0xffffff, 1.8, 1]] as const) {
+          for (let i = 2; i < path.length; i += 2) {
+            // Thinner far away and toward the tip of a branch.
+            const z = path[i + 1]!;
+            const taper = p === 0 ? 1 : 1 - (i / path.length) * 0.7;
+            g.moveTo(xAt(l, path[i - 2]!, path[i - 1]!), yAt(l, path[i - 1]!));
+            g.lineTo(xAt(l, path[i]!, z), yAt(l, z));
+            g.stroke({ color, width: Math.max(0.6, width * unit * weight * taper * scaleAt(Math.max(0, z))), alpha: alpha * flicker, cap: 'round' });
           }
         }
-      }
+      });
     }
   }
 
@@ -254,10 +348,11 @@ export class Highway {
     if (age >= 0 && age < 1) this.quad(this.board, -1, 1, NEAR, 1).fill({ color: 0x26262c, alpha: swell(age, 0.15) * MISTAKE_DARKNESS });
   }
 
-  /** The neck in the chosen style, then its side rails, which turn cyan with Star Power in every style. */
+  /** The neck in the chosen style, then its side rails, which turn cyan with Star Power unless the effect is off. */
   private drawNeck(g: Graphics, time: number, travelTime: number): void {
     if (this.neckStyle === 'neon') this.drawNeonNeck(g, time, travelTime);
     else if (this.neckStyle === 'midnight') this.drawMidnightNeck(g, time, travelTime);
+    else if (this.neckStyle === 'practice') this.drawPracticeNeck(g, time, travelTime);
     else this.drawWoodNeck(g, time, travelTime);
     this.drawRails(g, time);
   }
@@ -285,6 +380,28 @@ export class Highway {
       const c = laneCenter(lane);
       this.quad(g, c - 0.009, c + 0.009, NEAR, 1).fill({ color: 0x000000, alpha: 0.5 });
       this.quad(g, c - 0.004, c + 0.004, NEAR, 1).fill(0xd8dbe6);
+    }
+  }
+
+  /** Practice: light beige maple with dark frets and strings, calm and always the same, whatever the settings say. */
+  private drawPracticeNeck(g: Graphics, time: number, travelTime: number): void {
+    this.quad(g, -1, 1, NEAR, 1).fill(0xd8c49c);
+    // Soft grain, lighter and darker than the wood.
+    for (let i = 0; i < 40; i++) {
+      const across = -0.98 + ((i * 0.618) % 1) * 1.94;
+      this.quad(g, across, across + 0.004 + (i % 5) * 0.004, NEAR, 1).fill({ color: i % 3 === 0 ? 0xf0e2c0 : 0xb89f72, alpha: 0.35 });
+    }
+    // Far away it fades slightly, so the notes coming in stand out.
+    this.quad(g, -1, 1, 0.7, 1).fill({ color: 0x000000, alpha: 0.12 });
+    this.beatLines(time, travelTime, (z) => {
+      this.quad(g, -1, 1, z - 0.012, z).fill({ color: 0x000000, alpha: 0.18 });
+      this.quad(g, -1, 1, z, z + 0.012).fill(0x6f6a62);
+      this.quad(g, -1, 1, z + 0.003, z + 0.006).fill(0xe9e6df);
+    });
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+      const c = laneCenter(lane);
+      this.quad(g, c - 0.008, c + 0.008, NEAR, 1).fill({ color: 0x000000, alpha: 0.2 });
+      this.quad(g, c - 0.004, c + 0.004, NEAR, 1).fill(0x5d5850);
     }
   }
 
@@ -322,11 +439,12 @@ export class Highway {
 
   private drawRails(g: Graphics, time: number): void {
     for (const edge of [-1, 1]) {
-      if (this.power) {
+      if (this.power && this.powerEffect !== 'off') {
+        // The rail itself pulses; nothing spills over the neck or past it.
         const pulse = 0.5 + 0.5 * Math.sin(time * 9);
-        this.quad(g, edge - 0.3, edge + 0.3, NEAR, 1).fill({ color: POWER_COLOR, alpha: 0.07 + pulse * 0.05 });
         this.quad(g, edge - 0.05, edge + 0.05, NEAR, 1).fill(0x05222c);
         this.quad(g, edge - 0.03, edge + 0.02, NEAR, 1).fill(0x0d8da0);
+        this.quad(g, edge - 0.03, edge + 0.02, NEAR, 1).fill({ color: POWER_COLOR, alpha: 0.35 * pulse });
         this.quad(g, edge - 0.012, edge - 0.002, NEAR, 1).fill(0xb8ffff);
       } else if (this.neckStyle === 'neon') {
         this.quad(g, edge - 0.16, edge + 0.16, NEAR, 1).fill({ color: 0xff2d95, alpha: 0.08 });
@@ -365,6 +483,7 @@ export class Highway {
 
   /** Fire over the targets of notes that were just hit. */
   private drawFlames(time: number): void {
+    // The fire takes the colour of the notes: cyan during Star Power.
     const ice = this.power;
     const l = this.layout;
     for (let lane = 0; lane < LANE_COUNT; lane++) {

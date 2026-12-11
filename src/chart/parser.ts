@@ -1,6 +1,6 @@
 import { phrasesFromRanges } from './phrases';
 import { createBeatConverter, createTickConverter } from './tempo';
-import { DIFFICULTIES, LANE_COUNT, type Chart, type Note, type TempoEvent, type TimeSignatureEvent } from './types';
+import { DIFFICULTIES, LANE_COUNT, type Chart, type Note, type Section, type TempoEvent, type TimeSignatureEvent } from './types';
 
 type Entry = [key: string, value: string];
 
@@ -40,6 +40,25 @@ function parseStarRanges(entries: Entry[], offset: number, toSeconds: (tick: num
     ranges.push({ start: toSeconds(tick) + offset, end: toSeconds(tick + length) + offset });
   }
   return ranges.sort((a, b) => a.start - b.start);
+}
+
+/** `E "section Verse 1"`, or `E "[section verse_1]"` in charts converted from MIDI. */
+const SECTION_EVENT = /^E\s+"\[?(?:section|prc)[ _](.+?)\]?"$/i;
+
+function sectionName(raw: string): string {
+  const name = raw.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function parseSections(entries: Entry[], offset: number, toSeconds: (tick: number) => number): Section[] {
+  const found: { tick: number; name: string }[] = [];
+  for (const [key, value] of entries) {
+    const tick = Number(key);
+    const match = SECTION_EVENT.exec(value);
+    if (!match || !Number.isFinite(tick) || tick < 0) continue;
+    found.push({ tick, name: sectionName(match[1]!) || 'Section' });
+  }
+  return found.sort((a, b) => a.tick - b.tick).map(({ tick, name }) => ({ name, time: toSeconds(tick) + offset }));
 }
 
 function parseTrack(entries: Entry[], resolution: number, offset: number, toSeconds: (tick: number) => number): Note[] {
@@ -108,5 +127,7 @@ export function parseChart(text: string, extraOffset = 0): Chart {
     const phrases = phrasesFromRanges(difficulty, notes, parseStarRanges(entries, offset, toSeconds), toBeats);
     if (phrases.length > 0) (chart.phrases ??= {})[difficulty] = phrases;
   }
+  const named = parseSections(sections.get('Events') ?? [], offset, toSeconds);
+  if (named.length > 0) chart.sections = named;
   return chart;
 }

@@ -16,6 +16,8 @@ export class Session {
   readonly judge: Judge;
   paused = false;
   private readonly crowd = new Crowd();
+  /** Off in practice: no booing while the player is learning. */
+  crowdReacts = true;
   private readonly player: SongPlayer;
   private readonly end: number;
   /** Strums are ignored before this song position (countdowns). */
@@ -95,7 +97,7 @@ export class Session {
   update(): JudgeEvent[] {
     if (!this.paused) this.judge.update(this.time);
     const events = this.judge.drainEvents();
-    if (this.crowd.react(events, audioContext().currentTime)) boo();
+    if (this.crowdReacts && this.crowd.react(events, audioContext().currentTime)) boo();
     return events;
   }
 }

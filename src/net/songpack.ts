@@ -77,6 +77,11 @@ export function parseChartData(value: unknown): Chart | null {
     }
   }
   if (Object.keys(phrases).length > 0) chart.phrases = phrases;
+  // Sections only label the song: odd ones are dropped rather than refusing it.
+  if (list(value.sections, 2000)) {
+    const sections = value.sections.flatMap((s) => (object(s) && typeof s.name === 'string' && s.name.length <= 100 && number(s.time, -3600) ? [{ name: s.name, time: s.time }] : []));
+    if (sections.length > 0) chart.sections = sections;
+  }
   return chart;
 }
 

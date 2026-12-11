@@ -27,6 +27,7 @@ const PATTERN: readonly [number, number, number, boolean][] = [
 
 export class HighwayPreview {
   private lastTime = 0;
+  private powered = false;
 
   /** Draws one frame of the sample on `highway`. */
   draw(highway: Highway, travelTime: number): void {
@@ -48,7 +49,12 @@ export class HighwayPreview {
       if (note.duration > 0 && note.time <= time && time < note.time + note.duration) sustains.push({ index, end: note.time + note.duration, mask: note.mask });
     });
     this.lastTime = time;
+    // Star Power for the second half of every loop, so the chosen effect shows too.
+    const powered = time % LOOP >= LOOP / 2;
+    if (powered && !this.powered) highway.surge(time);
+    this.powered = powered;
     highway.draw({
+      power: powered,
       judge: { notes, states, sustains, combo: 20 },
       time,
       travelTime,

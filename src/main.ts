@@ -65,11 +65,11 @@ async function main(): Promise<void> {
     },
     go: {
       menu: () => app.show(menuScreen(app)),
-      songSelect: (message) => app.show(songSelectScreen(app, message)),
+      songSelect: (message, practice) => app.show(songSelectScreen(app, message, practice)),
       settings: () => app.show(settingsScreen(app)),
       calibration: () => app.show(calibrationScreen(app)),
       controller: () => app.show(controllerScreen(app)),
-      game: (song, difficulty) => app.show(gameScreen(app, song, difficulty)),
+      game: (song, difficulty, practice) => app.show(gameScreen(app, song, difficulty, undefined, practice)),
       duelSetup: () => app.show(duelSetupScreen(app)),
       duel: (song, duel, leadIn) => app.show(gameScreen(app, song, duel.rules!.difficulty, { duel, leadIn })),
     },

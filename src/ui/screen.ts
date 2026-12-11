@@ -4,6 +4,7 @@ import type { Settings } from '../settings';
 import type { Song } from '../songs/library';
 import type { Difficulty } from '../chart/types';
 import type { Duel } from '../net/duel';
+import type { PracticeOptions } from '../game/practice';
 
 export interface Screen {
   element: HTMLElement;
@@ -29,11 +30,12 @@ export interface AppContext {
   heldFrets(): number;
   go: {
     menu(): void;
-    songSelect(message?: string): void;
+    /** `practice` picks the list's mode; left out, the list keeps the last one. */
+    songSelect(message?: string, practice?: boolean): void;
     settings(): void;
     calibration(): void;
     controller(): void;
-    game(song: Song, difficulty: Difficulty): void;
+    game(song: Song, difficulty: Difficulty, practice?: PracticeOptions): void;
     duelSetup(): void;
     duel(song: Song, duel: Duel, leadIn: number): void;
   };

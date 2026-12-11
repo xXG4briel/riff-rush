@@ -1,4 +1,6 @@
-import type { Difficulty } from '../chart/types';
+import type { Difficulty, Note } from '../chart/types';
+import { stretchBuffer } from '../audio/stretch';
+import { practiceRange, SPEED_NAMES, type PracticeOptions } from '../game/practice';
 import { Session } from '../game/session';
 import { createBeatConverter } from '../chart/tempo';
 import type { JudgeEvent } from '../game/judge';
@@ -22,16 +24,32 @@ const NONE = [0, 0, 0, 0];
 /** How long the Star Power banner stays big before it shrinks to the top of the screen. */
 const READY_BANNER_MS = 2500;
 
-function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, session: Session): Screen {
+/** The last practice audio, so Retry and Restart do not stretch the same part again. */
+let practiceCache: { song: Song; key: string; buffer: AudioBuffer; notes: Note[] } | null = null;
+
+/** Cuts and slows down the chosen part; the notes move onto the new timeline. */
+async function preparePractice(song: Song, difficulty: Difficulty, practice: PracticeOptions): Promise<{ buffer: AudioBuffer; notes: Note[] }> {
+  const key = [difficulty, practice.start, practice.end, practice.speed].join('|');
+  if (practiceCache?.song === song && practiceCache.key === key) return practiceCache;
+  const range = practiceRange(song.chart.tracks[difficulty]!, practice);
+  const buffer = await stretchBuffer(await song.loadAudio(), range.audioStart, range.audioEnd, practice.speed);
+  practiceCache = { song, key, buffer, notes: range.notes };
+  return practiceCache;
+}
+
+const practiceTitle = (practice: PracticeOptions) => `Practice · ${practice.label} · ${SPEED_NAMES[practice.speed]} (${practice.speed * 100}%)`;
+
+function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, session: Session, practice?: PracticeOptions): Screen {
   const { judge } = session;
-  if (!judge.failed) applause();
+  if (!judge.failed && !practice) applause();
   const stat = (label: string, value: string) => h('div', { className: 'row' }, h('span', { textContent: label }), h('strong', { textContent: value }));
   return {
     element: h(
       'section',
       { className: 'screen panel center' },
-      h('h2', { textContent: judge.failed ? 'You failed' : 'Song complete', className: judge.failed ? 'failed' : '' }),
+      h('h2', { textContent: practice ? 'Practice done' : judge.failed ? 'You failed' : 'Song complete', className: judge.failed ? 'failed' : '' }),
       h('p', { textContent: `${song.name} · ${difficulty}` }),
+      practice ? h('p', { className: 'hint', textContent: practiceTitle(practice) }) : null,
       h('p', { className: 'big', textContent: String(judge.totalScore) }),
       h(
         'div',
@@ -47,8 +65,8 @@ function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, sessi
       h(
         'div',
         { className: 'buttons' },
-        button('Retry', () => app.go.game(song, difficulty)),
-        button('Songs', () => app.go.songSelect()),
+        button(practice ? 'Again' : 'Retry', () => app.go.game(song, difficulty, practice)),
+        button(practice ? 'Change part' : 'Songs', () => app.go.songSelect()),
         button('Menu', () => app.go.menu()),
       ),
     ),
@@ -60,7 +78,8 @@ function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, sessi
 const REPORT_EVERY = 0.25;
 
 /** `match` turns the game into a duel: no pausing, and the opponent sees the progress. */
-export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, match?: { duel: Duel; leadIn: number }): Screen {
+/** `practice` plays only part of the song, maybe slowed down, and the player cannot fail. */
+export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, match?: { duel: Duel; leadIn: number }, practice?: PracticeOptions): Screen {
   let session: Session | null = null;
   let disposed = false;
   let reportedAt = -Infinity;
@@ -87,6 +106,9 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const progressFill = h('div');
   const center = h('div', { className: 'countdown', textContent: 'Loading…' });
   const versus = h('div', { className: 'versus', hidden: !match });
+  /** The "Blue glow" Star Power effect: a gradient flash over the screen, then glowing edges. */
+  const glow = h('div', { className: 'power-glow' });
+  glow.dataset.effect = app.settings.powerEffect;
 
   const pauseMenu = h(
     'div',
@@ -95,13 +117,14 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     button('Resume', () => togglePause()),
     ...(match
       ? [button('Leave duel', () => app.go.menu())]
-      : [button('Restart', () => app.go.game(song, difficulty)), button('Quit', () => app.go.songSelect())]),
+      : [button('Restart', () => app.go.game(song, difficulty, practice)), button('Quit', () => app.go.songSelect())]),
   );
 
   const element = h(
     'section',
     // Starts in intro: the HUD stays hidden while the song loads and until the neck has opened.
     { className: match ? 'screen game split intro' : 'screen game intro' },
+    glow,
     h('div', { className: 'progress' }, progressFill),
     h(
       'div',
@@ -117,6 +140,13 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     versus,
     pauseMenu,
   );
+  // Practice shows only the neck, always the same one: beige with classic notes.
+  const playerLook = { neck: app.highway.neckStyle, notes: app.highway.noteStyle };
+  if (practice) {
+    element.classList.add('practicing');
+    app.highway.neckStyle = 'practice';
+    app.highway.noteStyle = 'classic';
+  }
   // The rail bulbs follow the perspective of the neck, so they are placed again whenever the screen changes size.
   new ResizeObserver(() => railBulbs.place(layoutFor(element.clientWidth, element.clientHeight))).observe(element);
   // Phones and tablets: on-screen frets, with the HUD moved out of their way.
@@ -162,11 +192,13 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   window.addEventListener('gamepaddisconnected', autoPause);
   document.addEventListener('visibilitychange', onVisibility);
 
-  const notes = song.chart.tracks[difficulty]!;
+  /** In practice, replaced by the notes of the chosen part once it is ready. */
+  let notes = song.chart.tracks[difficulty]!;
   const openedAt = performance.now();
 
   // Star Power follows the music: its energy drains in beats, not seconds.
-  const phrases = song.chart.phrases?.[difficulty] ?? [];
+  // Practice leaves Star Power out: its phrases belong to the whole song at full speed.
+  const phrases = practice ? [] : (song.chart.phrases?.[difficulty] ?? []);
   const toBeats = createBeatConverter(song.chart.tempos, song.chart.resolution, song.chart.offset);
   const starPower = new StarPowerManager(phrases, toBeats);
 
@@ -192,11 +224,16 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     sentHeld = held;
     match!.duel.show({ held, hit, missed, wrong, power });
   }
-  song.loadAudio().then(
-    (buffer) => {
+  if (practice) center.textContent = 'Preparing practice…';
+  const loaded = practice ? preparePractice(song, difficulty, practice) : song.loadAudio().then((buffer) => ({ buffer, notes }));
+  loaded.then(
+    ({ buffer, notes: playing }) => {
       if (disposed) return;
+      notes = playing;
       app.highway.reset();
       session = new Session(buffer, notes, match?.duel.rules?.noStrum ?? app.settings.noStrum, app.settings.offsetMs / 1000, starPower);
+      session.judge.noFail = !!practice;
+      session.crowdReacts = !practice;
       session.judge.resync(heldFrets());
       // Time spent getting here comes out of the countdown, to stay in step with the opponent.
       session.start(match ? Math.max(0, match.leadIn - (performance.now() - openedAt) / 1000) : undefined);
@@ -213,8 +250,15 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   /** Hits and off-time notes are shown on the highway itself, without messages. */
   function show(event: JudgeEvent): void {
     if (event.type === 'hit') app.highway.flash(notes[event.index]!.mask, session!.time);
-    else if (event.type === 'offbeat') app.highway.mistake(session!.time);
-    else if (event.type === 'powerOn') app.highway.surge(session!.time);
+    // Practice keeps quiet about mistakes: the neck does not shake.
+    else if (event.type === 'offbeat' && !practice) app.highway.mistake(session!.time);
+    else if (event.type === 'powerOn') {
+      app.highway.surge(session!.time);
+      // Restarts the flash animation.
+      glow.classList.remove('flash');
+      void glow.offsetWidth;
+      glow.classList.add('flash');
+    }
   }
 
   app.input.capture = true;
@@ -273,7 +317,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       setText(multiplier, judge.multiplier >= 2 ? `${judge.multiplier}x` : '');
       setText(combo, String(judge.combo));
       setText(accuracy, `${judge.accuracy.toFixed(0)}%`);
-      setText(center, !session.paused && session.countdown > 0 ? String(session.countdown) : '');
+      setText(center, !practice && !session.paused && session.countdown > 0 ? String(session.countdown) : '');
       meter.set(judge.meter);
       progressFill.style.width = `${session.progress * 100}%`;
 
@@ -319,7 +363,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
           finished = true;
           app.show(duelResultScreen(app, match.duel, mine));
         }
-      } else if (over) app.show(resultScreen(app, song, difficulty, session));
+      } else if (over) app.show(resultScreen(app, song, difficulty, session, practice));
     },
     action({ action, down, source }) {
       if (down) lastSource = source;
@@ -335,6 +379,8 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     },
     dispose() {
       disposed = true;
+      app.highway.neckStyle = playerLook.neck;
+      app.highway.noteStyle = playerLook.notes;
       session?.stop();
       if (!finished) match?.duel.leave();
       if (match) {

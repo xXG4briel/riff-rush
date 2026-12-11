@@ -1,9 +1,11 @@
 import { unlockAudio, setVolume } from '../audio/engine';
 import { DIFFICULTIES, type Difficulty } from '../chart/types';
+import { PRACTICE_TAIL, practiceSections, SPEED_NAMES, SPEEDS, type PracticeSection, type Speed } from '../game/practice';
+import type { Song } from '../songs/library';
 import { filesFromInput, loadSongs, type SongFile } from '../songs/library';
 import { addToLibrary, forgetSong } from '../songs/store';
 import { HighwayPreview } from '../render/preview';
-import { NECK_STYLE_NAMES, NECK_STYLES, NOTE_STYLE_NAMES, NOTE_STYLES } from '../render/styles';
+import { NECK_STYLE_NAMES, NECK_STYLES, NOTE_STYLE_NAMES, NOTE_STYLES, POWER_EFFECT_NAMES, POWER_EFFECTS } from '../render/styles';
 import { button, h } from './dom';
 import { isTouchDevice } from './touchpad';
 import type { AppContext, Screen } from './screen';
@@ -19,7 +21,8 @@ export function menuScreen(app: AppContext): Screen {
       h(
         'div',
         { className: 'menu-buttons' },
-        button('Play', () => app.go.songSelect()),
+        button('Play', () => app.go.songSelect(undefined, false)),
+        button('Practice', () => app.go.songSelect(undefined, true)),
         button('Duel 1x1', () => app.go.duelSetup()),
         button('Settings', () => app.go.settings()),
         button('Calibration', () => app.go.calibration()),
@@ -51,6 +54,10 @@ let uploading = false;
 let reportUpload: ((fraction: number) => void) | null = null;
 /** The song picked in the list, kept while the player visits other screens. */
 let selectedId: string | null = null;
+/** Whether the song list starts practice sessions instead of full songs. */
+let practiceMode = false;
+/** The last practice choices, in seconds of audio: the speed stays for every song, the part only for its song. */
+const practicePick: { songId: string | null; speed: Speed; start: number; end: number } = { songId: null, speed: 1, start: 0, end: 0 };
 
 export async function addSongs(app: AppContext, files: Promise<SongFile[]> | SongFile[]): Promise<void> {
   try {
@@ -74,7 +81,8 @@ const LEVELS = [...DIFFICULTIES].reverse();
 const SHORT: Record<Difficulty, string> = { Easy: 'E', Medium: 'M', Hard: 'H', Expert: 'X' };
 
 /** Library on one side, the picked song and its difficulties on the other. Phones upright show one side at a time. */
-export function songSelectScreen(app: AppContext, message = ''): Screen {
+export function songSelectScreen(app: AppContext, message = '', practice?: boolean): Screen {
+  if (practice !== undefined) practiceMode = practice;
   const touch = isTouchDevice();
   const loadFill = h('div');
   const loadText = h('span', { textContent: 'Reading your music… 0%' });
@@ -141,11 +149,13 @@ export function songSelectScreen(app: AppContext, message = ''): Screen {
       );
       return;
     }
+    const practiceControls = practiceMode ? practicePanel(song) : null;
     const start = (difficulty: Difficulty) => () => {
+      const options = practiceControls?.options();
       // Inside the click: browsers only allow audio to start from a user gesture.
       void unlockAudio().then(() => {
         setVolume(app.settings.volume);
-        app.go.game(song, difficulty);
+        app.go.game(song, difficulty, options);
       });
     };
     let confirming = false;
@@ -170,14 +180,23 @@ export function songSelectScreen(app: AppContext, message = ''): Screen {
       button('‹ Songs', () => showList(), 'to-list'),
       h('h3', { textContent: song.name }),
       h('p', { className: 'artist', textContent: song.artist }),
+      ...(practiceControls ? [practiceControls.element] : []),
       h(
         'div',
         { className: 'levels-pick' },
         ...LEVELS.map((difficulty) => {
-          const notes = song.chart.tracks[difficulty]?.length ?? 0;
           const pick = button('', start(difficulty), 'level');
-          pick.replaceChildren(h('span', { textContent: difficulty }), h('small', { textContent: notes ? `${notes} notes` : '—' }));
-          pick.disabled = notes === 0;
+          const count = h('small');
+          pick.replaceChildren(h('span', { textContent: difficulty }), count);
+          const refresh = () => {
+            const notes = song.chart.tracks[difficulty] ?? [];
+            const range = practiceControls?.range();
+            const inRange = range ? notes.filter((n) => n.time >= range.start && n.time < range.end).length : notes.length;
+            count.textContent = inRange ? `${inRange} notes` : '—';
+            pick.disabled = inRange === 0;
+          };
+          refresh();
+          practiceControls?.onChange.push(refresh);
           return pick;
         }),
       ),
@@ -204,7 +223,7 @@ export function songSelectScreen(app: AppContext, message = ''): Screen {
 
   render();
   root.append(
-    h('h2', { textContent: 'Select a song' }),
+    h('h2', { textContent: practiceMode ? 'Practice' : 'Select a song' }),
     h('div', { className: 'split-panes' }, h('div', { className: 'pane library' }, list, addMusic), detail),
     loading,
     h('p', { className: 'message', textContent: message, role: 'status' }),
@@ -218,6 +237,148 @@ export function songSelectScreen(app: AppContext, message = ''): Screen {
     dispose: () => {
       // The next song list is built before this one is disposed, so only clear our own.
       if (reportUpload === report) reportUpload = null;
+    },
+  };
+}
+
+const clock = (seconds: number) => {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+/** Columns in the note-density picture of the song. */
+const TIMELINE_BINS = 120;
+/** Shortest part that can be picked, in seconds. */
+const MIN_PART = 2;
+/** A handle let go this close to a section boundary jumps onto it, in seconds. */
+const SNAP = 0.6;
+
+/**
+ * Speed and the part to play for practice. The song is drawn as a timeline (how
+ * many notes fall in each moment, with its sections marked) under a slider with
+ * two handles: the player drags them to where the practice starts and ends.
+ * Tapping a section below the timeline picks it whole.
+ */
+function practicePanel(song: Song) {
+  // The timeline uses the hardest track: the easier ones fall inside the same moments.
+  const track = DIFFICULTIES.map((d) => song.chart.tracks[d]).find((notes) => notes?.length) ?? [];
+  const parts: PracticeSection[] = practiceSections(song.chart, track);
+  const last = track[track.length - 1];
+  const length = last ? last.time + last.duration + PRACTICE_TAIL : 0;
+  if (practicePick.songId !== song.id || practicePick.end > length) {
+    Object.assign(practicePick, { songId: song.id, start: parts[0]?.start ?? 0, end: parts[0]?.end ?? length });
+  }
+  const onChange: (() => void)[] = [];
+  const changed = () => onChange.forEach((f) => f());
+
+  const speeds = SPEEDS.map((speed) => {
+    const b = button(`${SPEED_NAMES[speed]} ${speed * 100}%`, () => {
+      practicePick.speed = speed;
+      changed();
+    }, 'choice');
+    onChange.push(() => b.setAttribute('aria-pressed', String(practicePick.speed === speed)));
+    return b;
+  });
+  const speedGroup = h('div', { className: 'choices', role: 'group' }, ...speeds);
+  speedGroup.setAttribute('aria-label', 'Speed');
+
+  // Note density: taller bars where there are more notes.
+  const counts = new Array<number>(TIMELINE_BINS).fill(0);
+  for (const n of track) counts[Math.min(TIMELINE_BINS - 1, Math.floor((n.time / length) * TIMELINE_BINS))]!++;
+  const peak = Math.max(1, ...counts);
+  const pct = (seconds: number) => `${(seconds / length) * 100}%`;
+  const bars = h('div', { className: 'density' }, ...counts.map((c) => {
+    const bar = h('i');
+    bar.style.height = `${c === 0 ? 0 : 12 + (c / peak) * 88}%`;
+    return bar;
+  }));
+  const marks = parts.slice(1).map((p) => {
+    const mark = h('i', { className: 'mark' });
+    mark.style.left = pct(p.start);
+    return mark;
+  });
+  const shade = h('div', { className: 'pick' });
+
+  const handle = (label: string) => {
+    const input = h('input', { type: 'range', min: '0', max: String(length), step: '0.1' });
+    input.setAttribute('aria-label', label);
+    return input;
+  };
+  const startHandle = handle('Practice start');
+  const endHandle = handle('Practice end');
+  const snap = (value: number) => {
+    let best = value;
+    for (const t of [0, length, ...parts.map((p) => p.start), ...parts.map((p) => p.end)]) if (Math.abs(t - value) < Math.abs(best - value)) best = t;
+    return Math.abs(best - value) <= SNAP ? best : value;
+  };
+  startHandle.oninput = () => {
+    practicePick.start = Math.min(startHandle.valueAsNumber, practicePick.end - MIN_PART);
+    changed();
+  };
+  endHandle.oninput = () => {
+    practicePick.end = Math.max(endHandle.valueAsNumber, practicePick.start + MIN_PART);
+    changed();
+  };
+  startHandle.onchange = () => {
+    practicePick.start = Math.max(0, Math.min(snap(practicePick.start), practicePick.end - MIN_PART));
+    changed();
+  };
+  endHandle.onchange = () => {
+    practicePick.end = Math.min(length, Math.max(snap(practicePick.end), practicePick.start + MIN_PART));
+    changed();
+  };
+  onChange.push(() => {
+    startHandle.value = String(practicePick.start);
+    endHandle.value = String(practicePick.end);
+    shade.style.left = pct(practicePick.start);
+    shade.style.width = pct(practicePick.end - practicePick.start);
+  });
+  const timeline = h('div', { className: 'timeline' }, bars, ...marks, shade, startHandle, endHandle);
+
+  // One button per section: picks it whole. Also how a guitar picks a part.
+  const sectionButtons = parts.map((p) => {
+    const b = button(p.name, () => {
+      Object.assign(practicePick, { start: p.start, end: p.end });
+      changed();
+    }, 'section');
+    b.title = `${p.name} · ${clock(p.start)}–${clock(p.end)}`;
+    b.style.flexGrow = String(p.end - p.start);
+    onChange.push(() => b.classList.toggle('in', p.end > practicePick.start + 0.01 && p.start < practicePick.end - 0.01));
+    return b;
+  });
+
+  /** Names the part by its sections, when the chart names them. */
+  const label = () => {
+    const at = (t: number) => parts.find((p) => t >= p.start - 0.01 && t < p.end - 0.01)?.name;
+    const times = `${clock(practicePick.start)}–${clock(practicePick.end)}`;
+    if (!song.chart.sections?.length) return times;
+    const from = at(practicePick.start);
+    const to = at(practicePick.end - 0.02);
+    return from && to ? `${from === to ? from : `${from} → ${to}`} (${times})` : times;
+  };
+  const summary = h('p', { className: 'hint' });
+  onChange.push(() => {
+    summary.textContent = `${label()} · plays for ${clock((practicePick.end - practicePick.start) / practicePick.speed)}`;
+  });
+
+  const element = h(
+    'div',
+    { className: 'practice' },
+    h('div', { className: 'row' }, h('span', { textContent: 'Speed' }), speedGroup),
+    timeline,
+    h('div', { className: 'sections' }, ...sectionButtons),
+    summary,
+  );
+  changed();
+
+  const range = () => (length > 0 ? { start: practicePick.start, end: practicePick.end } : null);
+  return {
+    element,
+    onChange,
+    range,
+    options: () => {
+      const r = range();
+      return r ? { ...r, speed: practicePick.speed, label: label() } : undefined;
     },
   };
 }
@@ -268,6 +429,7 @@ export function settingsScreen(app: AppContext): Screen {
     h('h2', { textContent: 'Settings' }),
     choice('Neck', NECK_STYLES, NECK_STYLE_NAMES, settings.neckStyle, (v) => (settings.neckStyle = v)),
     choice('Notes', NOTE_STYLES, NOTE_STYLE_NAMES, settings.noteStyle, (v) => (settings.noteStyle = v)),
+    choice('Star Power effect', POWER_EFFECTS, POWER_EFFECT_NAMES, settings.powerEffect, (v) => (settings.powerEffect = v)),
     h('label', { className: 'row' }, h('span', { textContent: 'No-strum mode (beginner)' }), noStrum),
     // Shown as a speed: moving right makes notes travel faster.
     slider('Note speed', 1, 10, 1, Math.round((2.4 - settings.travelTime) / 0.18), String, (v) => (settings.travelTime = 2.4 - v * 0.18)),
@@ -293,5 +455,6 @@ export function applyStyles(app: AppContext): void {
   for (const highway of [app.highway, app.rival]) {
     highway.neckStyle = app.settings.neckStyle;
     highway.noteStyle = app.settings.noteStyle;
+    highway.powerEffect = app.settings.powerEffect;
   }
 }

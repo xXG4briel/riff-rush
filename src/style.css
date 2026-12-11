@@ -57,6 +57,32 @@ button:disabled { opacity: 0.3; cursor: default; }
 .levels-pick { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .level { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; font-size: 17px; }
 .level small { font: 400 12px var(--heading); letter-spacing: 0.06em; color: var(--muted); }
+/* Practice: speed and the part to play, above the difficulties. */
+.practice { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.practice .row { margin: 4px 0; }
+.practice .row > span { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.practice .hint { margin: 4px 0 0; font-size: 12px; }
+.practice ~ .levels-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.practice ~ .levels-pick .level { padding: 10px 12px; font-size: 15px; }
+.detail:has(.practice) { overflow-y: auto; }
+/* The song as a timeline: note density, section marks, and the picked part between two handles. */
+.timeline { position: relative; height: 56px; margin: 8px 0 0; background: #050506; border: 1px solid var(--line); }
+.timeline .density { position: absolute; inset: 4px 0; display: flex; align-items: flex-end; gap: 1px; pointer-events: none; }
+.timeline .density i { flex: 1; background: #3a3a44; }
+.timeline .mark { position: absolute; top: 0; bottom: 0; width: 1px; background: #ffffff30; pointer-events: none; }
+.timeline .pick { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 28%, transparent); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); pointer-events: none; }
+/* Two sliders on top of each other: only their handles take the pointer. */
+.timeline input[type='range'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; pointer-events: none; appearance: none; -webkit-appearance: none; }
+.timeline input[type='range']::-webkit-slider-runnable-track { height: 100%; background: none; }
+.timeline input[type='range']::-moz-range-track { height: 100%; background: none; }
+.timeline input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 14px; height: 100%; background: #fff; border: 2px solid var(--accent); cursor: ew-resize; }
+.timeline input[type='range']::-moz-range-thumb { pointer-events: auto; width: 10px; height: 52px; border-radius: 0; background: #fff; border: 2px solid var(--accent); cursor: ew-resize; }
+.timeline input[type='range']:focus-visible { outline: none; }
+.timeline input[type='range']:focus-visible::-webkit-slider-thumb { background: var(--amber); }
+.timeline input[type='range']:focus-visible::-moz-range-thumb { background: var(--amber); }
+.sections { display: flex; gap: 2px; margin-top: 2px; }
+.sections .section { flex-basis: 0; min-width: 0; padding: 6px 2px; font-size: 10px; letter-spacing: 0.04em; border-left-width: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.sections .section.in { color: #fff; border-color: var(--accent); background: #26262c; }
 button.subtle { align-self: flex-start; padding: 8px 0; font-size: 12px; color: var(--muted); background: none; border: 0; }
 button.subtle:hover:not(:disabled), button.subtle:focus-visible { background: none; color: var(--accent); }
 .to-list { display: none; align-self: flex-start; padding: 8px 12px; }
@@ -106,6 +132,16 @@ button.subtle:hover:not(:disabled), button.subtle:focus-visible { background: no
 .power-ready.compact strong { font-size: 16px; }
 .power-ready.compact span { font-size: 13px; }
 .split .power-ready { left: 25%; }
+/* Star Power "Blue glow": the screen flashes with a blue gradient, then its edges stay blue and breathe. */
+.power-glow { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; }
+.power-glow:not([data-effect='gradient']) { display: none; }
+.split .power-glow { right: 50%; }
+.powered .power-glow { opacity: 1; box-shadow: inset 0 0 6vmin 1vmin #00a8ffaa, inset 0 0 18vmin 2vmin #0060ff55; animation: glow-breathe 1.6s ease-in-out infinite alternate; }
+.power-glow::after { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 60%, #00f0ff00 20%, #00c8ff66 60%, #0050ffcc 100%), linear-gradient(to top, #00f0ff55, #0040ff22 45%, #00f0ff00 75%); }
+.power-glow.flash::after { animation: glow-flash 0.9s ease-out; }
+@keyframes glow-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes glow-breathe { from { box-shadow: inset 0 0 5vmin 0.8vmin #00a8ff99, inset 0 0 16vmin 2vmin #0060ff44; } to { box-shadow: inset 0 0 8vmin 1.4vmin #00d0ffcc, inset 0 0 22vmin 3vmin #0060ff66; } }
+@media (prefers-reduced-motion: reduce) { .powered .power-glow { animation: none; } .power-glow.flash::after { animation-duration: 1.6s; } }
 @keyframes power-pop { from { scale: 0.6; opacity: 0; } to { scale: 1; opacity: 1; } }
 @keyframes power-pulse { from { box-shadow: 0 0 8px #00f0ff55, inset 0 0 10px #00f0ff33; } to { box-shadow: 0 0 32px #00f0ffcc, inset 0 0 18px #00f0ff66; } }
 @media (prefers-reduced-motion: reduce) { .power-ready, .power-ready.compact { animation: none; } }
@@ -144,6 +180,8 @@ button.subtle:hover:not(:disabled), button.subtle:focus-visible { background: no
 .pause { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: flex; flex-direction: column; gap: 12px; width: min(360px, calc(100vw - 32px)); }
 select, input[type='password'], input[type='text'] { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); padding: 8px; min-width: 200px; }
 .link { width: 100%; margin-bottom: 8px; }
+/* Practice: the neck and nothing else. */
+.practicing .hud, .practicing .lamps, .practicing .progress, .practicing .power-ready { display: none; }
 .versus { position: absolute; top: 18px; left: 50%; width: 50%; text-align: center; font: 500 17px var(--heading); text-transform: uppercase; color: var(--amber); }
 /* Duel: your highway on the left, the opponent's on the right. */
 .split .hud.left { top: 16px; bottom: auto; }

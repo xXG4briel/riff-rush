@@ -1,5 +1,5 @@
 import { DEFAULT_GAMEPAD_MAPPING, isGamepadMapping, type GamepadMapping } from './input/mapping';
-import { isNeckStyle, isNoteStyle, type NeckStyle, type NoteStyle } from './render/styles';
+import { isNeckStyle, isNoteStyle, isPowerEffect, type NeckStyle, type NoteStyle, type PowerEffect } from './render/styles';
 
 export interface Settings {
   noStrum: boolean;
@@ -11,12 +11,13 @@ export interface Settings {
   gamepad: GamepadMapping;
   neckStyle: NeckStyle;
   noteStyle: NoteStyle;
+  powerEffect: PowerEffect;
 }
 
 const KEY = 'riff-rush:settings';
 
 export function defaultSettings(): Settings {
-  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, neckStyle: 'wood', noteStyle: 'classic' };
+  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning' };
 }
 
 export function loadSettings(): Settings {
@@ -29,6 +30,7 @@ export function loadSettings(): Settings {
     if (Number.isFinite(stored.volume)) settings.volume = stored.volume!;
     if (isNeckStyle(stored.neckStyle)) settings.neckStyle = stored.neckStyle;
     if (isNoteStyle(stored.noteStyle)) settings.noteStyle = stored.noteStyle;
+    if (isPowerEffect(stored.powerEffect)) settings.powerEffect = stored.powerEffect;
     const merged = { ...DEFAULT_GAMEPAD_MAPPING, ...(stored.gamepad as object | undefined) };
     if (isGamepadMapping(merged)) settings.gamepad = merged;
   } catch {
