@@ -124,7 +124,27 @@ async function main(): Promise<void> {
   // First visit with an empty library: walk the player to their first song.
   if (!tutorialDone() && app.songs.length === 0 && !parseInvite(location.hash)) tutorial.start();
 
+  // Frame-rate readout in the top-left corner: average FPS and the slowest frame of the last half second.
+  const fps = h('div', { className: 'fps', ariaHidden: 'true' });
+  document.body.append(fps);
+  let fpsFrames = 0;
+  let fpsSince = performance.now();
+  let fpsLast = fpsSince;
+  let fpsWorst = 0;
+
   pixi.ticker.add(() => {
+    const now = performance.now();
+    fpsWorst = Math.max(fpsWorst, now - fpsLast);
+    fpsLast = now;
+    fpsFrames++;
+    if (now - fpsSince >= 500) {
+      const rate = (fpsFrames * 1000) / (now - fpsSince);
+      fps.textContent = `${Math.round(rate)} FPS · max ${fpsWorst.toFixed(1)} ms`;
+      fps.dataset.level = rate >= 55 ? 'good' : rate >= 30 ? 'ok' : 'bad';
+      fpsFrames = 0;
+      fpsSince = now;
+      fpsWorst = 0;
+    }
     input.poll();
     if (!inGame) app.highway.draw(null);
     screen?.frame?.();

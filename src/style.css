@@ -327,3 +327,8 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 .pad-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); flex: none; }
 @keyframes pad-blink { 50% { background: #2a2410; } }
 @media (max-width: 520px) { .pad-row { grid-template-columns: 1fr 1fr; } .pad-row > span { grid-column: 1 / -1; } }
+
+/* Frame-rate monitor, always on top in the top-left corner. */
+.fps { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); z-index: 200; padding: 2px 8px; font: 500 12px/1.4 var(--heading); letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: #2cff7a; background: rgb(0 0 0 / 0.65); border: 1px solid #2a2a32; pointer-events: none; }
+.fps[data-level='ok'] { color: var(--amber); }
+.fps[data-level='bad'] { color: #ff2d55; }
