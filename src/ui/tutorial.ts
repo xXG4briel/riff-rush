@@ -2,6 +2,7 @@
 // click (Play → add an MP3 → pick a difficulty), then a short tip on how to play.
 // It reads the screen as it is each frame, so it follows the player wherever they go
 // and never needs the screens to know about it.
+import { describeKey, describeKeys, FRET_ACTIONS } from '../input/mapping';
 import { h } from './dom';
 import { isTouchDevice } from './touchpad';
 import type { AppContext } from './screen';
@@ -99,8 +100,9 @@ export class Tutorial {
         return null;
       }
       if (visible(game.querySelector<HTMLElement>('.pause'))) return null;
-      const strum = this.app.settings.noStrum ? '' : touch ? ' e toque em STRUM' : ' e palhete com Enter ou ↑ ↓';
-      const frets = touch ? 'toque no botão da mesma cor' : 'aperte a tecla da mesma cor (A S D F G)';
+      const keys = this.app.settings.keyboard;
+      const strum = this.app.settings.noStrum ? '' : touch ? ' e toque em STRUM' : ` e palhete com ${describeKeys([...keys.strumDown, ...keys.strumUp])}`;
+      const frets = touch ? 'toque no botão da mesma cor' : `aperte a tecla da mesma cor (${FRET_ACTIONS.map((a) => describeKey(keys[a][0]!)).join(' ')})`;
       return { target: null, text: `As notas descem pelo braço da guitarra. Quando uma chegar na linha lá embaixo, ${frets}${strum}. Segure as notas longas até o rastro acabar. Esc pausa.` };
     }
     // Back from a song before the tip ran out: that counts as done.

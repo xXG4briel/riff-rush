@@ -28,6 +28,8 @@ export interface AppContext {
   show(screen: Screen): void;
   /** Frets currently held, as a lane bit mask. */
   heldFrets(): number;
+  /** The default gamepad menu navigation, for screens that handle actions but still want it. */
+  navigate(event: ActionEvent): void;
   /** Runs the first-visit walkthrough again. */
   startTutorial(): void;
   go: {

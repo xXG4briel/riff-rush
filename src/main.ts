@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   document.body.append(h('div', { className: 'rotate', role: 'status' }, h('div', { className: 'rotate-icon', textContent: '⟳' }), h('p', { textContent: 'Turn your phone sideways to play' })));
 
   const settings = loadSettings();
-  const input = new Input(() => settings.gamepad);
+  const input = new Input(() => settings.gamepad, () => settings.keyboard);
   const held = new Set<string>();
   let screen: Screen | null = null;
   let inGame = false;
@@ -53,6 +53,7 @@ async function main(): Promise<void> {
     rival,
     // Songs saved on earlier visits; files the player adds join them.
     songs: await loadStoredSongs(),
+    navigate: (event) => navigate(event),
     startTutorial: () => {
       tutorial.start();
       app.go.menu();

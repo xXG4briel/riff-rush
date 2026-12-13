@@ -1,25 +1,10 @@
-import { ACTIONS, isActive, type Action, type GamepadMapping, type PadState } from './mapping';
+import { ACTIONS, actionForKey, isActive, type Action, type GamepadMapping, type KeyboardMapping, type PadState } from './mapping';
 
 export interface ActionEvent {
   action: Action;
   down: boolean;
   source: 'key' | 'pad' | 'touch';
 }
-
-const KEYS: Record<string, Action> = {
-  KeyA: 'green',
-  KeyS: 'red',
-  KeyD: 'yellow',
-  KeyF: 'blue',
-  KeyG: 'orange',
-  ArrowUp: 'strumUp',
-  ArrowDown: 'strumDown',
-  Enter: 'strumDown',
-  NumpadEnter: 'strumDown',
-  Escape: 'pause',
-  Space: 'power',
-  ShiftRight: 'power',
-};
 
 export function connectedPads(): Gamepad[] {
   return [...(navigator.getGamepads?.() ?? [])].filter((pad): pad is Gamepad => pad !== null && pad.connected);
@@ -33,7 +18,10 @@ export class Input {
   private padHeld = new Set<Action>();
   private keysHeld = new Map<string, Action>();
 
-  constructor(private mapping: () => GamepadMapping) {
+  constructor(
+    private mapping: () => GamepadMapping,
+    private keys: () => KeyboardMapping,
+  ) {
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     window.addEventListener('blur', () => this.releaseKeys());
@@ -64,13 +52,14 @@ export class Input {
   }
 
   private onKey(event: KeyboardEvent, down: boolean): void {
-    const action = KEYS[event.code];
+    // A release goes to the action its press went to, even if the mapping changed in between.
+    const action = down ? actionForKey(this.keys(), event.code) : this.keysHeld.get(event.code);
     if (!action) return;
     if (this.capture) event.preventDefault();
     if (down) {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       this.keysHeld.set(event.code, action);
-    } else if (!this.keysHeld.delete(event.code)) return;
+    } else this.keysHeld.delete(event.code);
     this.emit({ action, down, source: 'key' });
   }
 

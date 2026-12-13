@@ -305,3 +305,25 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 @keyframes vinyl-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .vinyl { animation-duration: 6s; } }
 .game.touch .np-artist { display: none; }
+
+/* Controller: live preview of every action, then the bindings table. */
+.controller { width: min(760px, calc(100vw - 32px)); }
+.pad-status { text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.pad-preview { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; background: #08080a; border: 1px solid var(--line); }
+.pad-frets { display: flex; gap: clamp(8px, 3vw, 24px); }
+.pad-extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.pad-light { --lane: #9a9aa4; display: grid; place-items: center; width: clamp(48px, 11vw, 72px); aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--lane); background: #111116; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; transition: background 60ms, box-shadow 60ms, transform 60ms; }
+.pad-light.on { background: var(--lane); color: #050505; box-shadow: 0 0 18px var(--lane), 0 0 4px #fff inset; transform: scale(1.08); }
+.pad-light.small { width: auto; aspect-ratio: auto; border-radius: 4px; border-width: 1px; padding: 4px 12px; --lane: var(--amber); }
+.pad-light.small.on { transform: none; }
+.pad-raw { min-height: 1.5em; margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--amber); font-variant-numeric: tabular-nums; }
+.pad-table { display: grid; gap: 4px; margin-top: 8px; }
+.pad-row { display: grid; grid-template-columns: 1.1fr 1fr 1fr; align-items: center; gap: 8px; padding: 2px 6px; border-left: 3px solid transparent; transition: background 60ms; }
+.pad-row.on { background: #1d1d24; border-left-color: var(--amber); }
+.pad-row.head { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+.pad-row > span { display: flex; align-items: center; gap: 8px; }
+.pad-row button { padding: 8px; font-size: 13px; text-transform: none; letter-spacing: 0.04em; }
+.pad-row button.listening { border-color: var(--amber); color: var(--amber); animation: pad-blink 0.8s steps(2) infinite; }
+.pad-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); flex: none; }
+@keyframes pad-blink { 50% { background: #2a2410; } }
+@media (max-width: 520px) { .pad-row { grid-template-columns: 1fr 1fr; } .pad-row > span { grid-column: 1 / -1; } }

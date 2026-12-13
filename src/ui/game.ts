@@ -6,7 +6,7 @@ import { createBeatConverter } from '../chart/tempo';
 import type { JudgeEvent } from '../game/judge';
 import { StarPowerManager } from '../game/starpower';
 import type { ActionEvent } from '../input/input';
-import { DEFAULT_GAMEPAD_MAPPING, describeBinding, FRET_ACTIONS } from '../input/mapping';
+import { DEFAULT_GAMEPAD_MAPPING, describeBinding, describeKey, FRET_ACTIONS } from '../input/mapping';
 import type { Duel, Progress } from '../net/duel';
 import { Mirror, MIRROR_DELAY } from '../net/mirror';
 import type { Song } from '../songs/library';
@@ -170,7 +170,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   let lastSource: ActionEvent['source'] = touchpad ? 'touch' : 'key';
   const activationPrompt = (): string => {
     if (lastSource === 'touch') return 'Tap ★';
-    if (lastSource === 'key') return 'Press Space';
+    if (lastSource === 'key') return `Press ${describeKey(app.settings.keyboard.power[0]!)}`;
     const binding = app.settings.gamepad.power;
     const isDefault = binding.type === 'button' && DEFAULT_GAMEPAD_MAPPING.power.type === 'button' && binding.index === DEFAULT_GAMEPAD_MAPPING.power.index;
     return `Press ${isDefault ? 'RB' : describeBinding(binding)}`;

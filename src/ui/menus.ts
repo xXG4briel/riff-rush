@@ -1,3 +1,4 @@
+import { describeKey, describeKeys, FRET_ACTIONS, type KeyboardMapping } from '../input/mapping';
 import { unlockAudio, setVolume } from '../audio/engine';
 import { DIFFICULTIES, type Difficulty } from '../chart/types';
 import { PRACTICE_TAIL, practiceSections, SPEED_NAMES, SPEEDS, type PracticeSection, type Speed } from '../game/practice';
@@ -30,7 +31,7 @@ export function menuScreen(app: AppContext): Screen {
         button('Tutorial', () => app.startTutorial()),
         ...(isTouchDevice() && document.fullscreenEnabled ? [button('Fullscreen', () => void goLandscape())] : []),
       ),
-      h('p', { className: 'hint keys', textContent: 'Frets A S D F G · Strum Enter / ↑ ↓ · Pause Esc' }),
+      h('p', { className: 'hint keys', textContent: keyHint(app.settings.keyboard) }),
       h(
         'p',
         { className: 'hint' },
@@ -458,4 +459,9 @@ export function applyStyles(app: AppContext): void {
     highway.noteStyle = app.settings.noteStyle;
     highway.powerEffect = app.settings.powerEffect;
   }
+}
+
+function keyHint(keys: KeyboardMapping): string {
+  const frets = FRET_ACTIONS.map((action) => describeKey(keys[action][0]!)).join(' ');
+  return `Frets ${frets} · Strum ${describeKeys([...keys.strumDown, ...keys.strumUp])} · Pause Esc`;
 }

@@ -1,15 +1,24 @@
+import type { ActionEvent } from '../input/input';
 import { connectedPads } from '../input/input';
 import {
   ACTION_LABELS,
   ACTIONS,
+  copyKeyboardMapping,
   DEFAULT_GAMEPAD_MAPPING,
+  DEFAULT_KEYBOARD_MAPPING,
   describeBinding,
+  describeKeys,
   detectBinding,
+  FRET_ACTIONS,
+  isActive,
+  rebindKey,
+  rebindPad,
   sameBinding,
   type Action,
   type Binding,
   type PadState,
 } from '../input/mapping';
+import { LANE_COLORS } from '../render/highway';
 import { button, h } from './dom';
 import type { AppContext, Screen } from './screen';
 
@@ -18,67 +27,169 @@ const snapshot = (pad: Gamepad): PadState => ({
   axes: [...pad.axes],
 });
 
+const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+type Device = 'pad' | 'key';
+
+/**
+ * Shows every action lighting up live and lets the player rebind each one,
+ * on the gamepad (click, then press the button) or the keyboard (click, then press the key).
+ */
 export function controllerScreen(app: AppContext): Screen {
-  let waiting: Action | null = null;
+  let waiting: { action: Action; device: Device } | null = null;
   let baselines = new Map<number, PadState>();
   let candidate: Binding | null = null;
+  /** A control just bound stays ignored until released, so it does not also press the focused button. */
+  let settling: Binding | null = null;
+  const held = new Set<Action>();
+  /** Each pad's resting axes, so triggers resting at -1 are not listed as pressed. */
+  const rest = new Map<number, number[]>();
 
-  const status = h('p', { role: 'status' });
-  const cells = new Map<Action, HTMLButtonElement>();
+  const status = h('p', { role: 'status', className: 'pad-status' });
+  const raw = h('p', { className: 'pad-raw' });
+  const lights = new Map<Action, HTMLElement>();
+  const rows = new Map<Action, HTMLElement>();
+  const padCells = new Map<Action, HTMLButtonElement>();
+  const keyCells = new Map<Action, HTMLButtonElement>();
+
+  const standard = () => connectedPads().some((pad) => pad.mapping === 'standard');
 
   const refresh = () => {
-    for (const [action, cell] of cells) {
-      cell.textContent = action === waiting ? 'Press a button…' : describeBinding(app.settings.gamepad[action]);
+    const named = standard();
+    for (const action of ACTIONS) {
+      const listening = waiting?.action === action;
+      const pad = padCells.get(action)!;
+      const key = keyCells.get(action)!;
+      pad.textContent = listening && waiting!.device === 'pad' ? 'Press a button…' : describeBinding(app.settings.gamepad[action], named);
+      key.textContent = listening && waiting!.device === 'key' ? 'Press a key…' : describeKeys(app.settings.keyboard[action]);
+      pad.classList.toggle('listening', listening && waiting!.device === 'pad');
+      key.classList.toggle('listening', listening && waiting!.device === 'key');
     }
   };
 
-  const listen = (action: Action) => {
-    waiting = action;
+  const listen = (action: Action, device: Device) => {
+    waiting = { action, device };
     candidate = null;
     baselines = new Map(connectedPads().map((pad) => [pad.index, snapshot(pad)]));
     refresh();
   };
 
-  const assign = (action: Action, binding: Binding) => {
-    const mapping = app.settings.gamepad;
-    // A control drives one action only: swap with whoever had it.
-    for (const other of ACTIONS) if (other !== action && sameBinding(mapping[other], binding)) mapping[other] = mapping[action];
-    mapping[action] = binding;
-    app.save();
+  const stopListening = () => {
+    waiting = null;
+    refresh();
   };
 
-  const rows = ACTIONS.map((action) => {
-    const cell = button('', () => listen(action));
-    cells.set(action, cell);
-    return h('div', { className: 'row' }, h('span', { textContent: ACTION_LABELS[action] }), cell);
-  });
+  // Keys are caught before the game's input sees them, so the key being bound does not also navigate.
+  const onKey = (event: KeyboardEvent) => {
+    if (waiting?.device !== 'key') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    if (event.code !== 'Escape') {
+      app.settings.keyboard = rebindKey(app.settings.keyboard, waiting.action, event.code);
+      app.save();
+    }
+    stopListening();
+  };
+  window.addEventListener('keydown', onKey, true);
+
+  // Live preview: the five frets, then strum, Star Power and pause.
+  const light = (action: Action, label: string, color?: number) => {
+    const element = h('div', { className: `pad-light${color === undefined ? ' small' : ''}` }, h('span', { textContent: label }));
+    if (color !== undefined) element.style.setProperty('--lane', css(color));
+    lights.set(action, element);
+    return element;
+  };
+  const preview = h(
+    'div',
+    { className: 'pad-preview' },
+    h('div', { className: 'pad-frets' }, ...FRET_ACTIONS.map((action, lane) => light(action, ACTION_LABELS[action].split(' ')[0]!, LANE_COLORS[lane]))),
+    h('div', { className: 'pad-extras' }, light('strumUp', 'Strum ↑'), light('strumDown', 'Strum ↓'), light('power', 'Star Power'), light('pause', 'Pause')),
+  );
+
+  const table = h(
+    'div',
+    { className: 'pad-table' },
+    h('div', { className: 'pad-row head' }, h('span', { textContent: 'Action' }), h('span', { textContent: 'Controller' }), h('span', { textContent: 'Keyboard' })),
+    ...ACTIONS.map((action) => {
+      const pad = button('', () => listen(action, 'pad'));
+      const key = button('', () => listen(action, 'key'));
+      padCells.set(action, pad);
+      keyCells.set(action, key);
+      const lane = FRET_ACTIONS.indexOf(action);
+      const dot = h('i', { className: 'pad-dot' });
+      if (lane >= 0) dot.style.background = css(LANE_COLORS[lane]!);
+      const row = h('div', { className: 'pad-row' }, h('span', {}, dot, ACTION_LABELS[action]), pad, key);
+      rows.set(action, row);
+      return row;
+    }),
+  );
   refresh();
+
+  const describeRaw = (pads: Gamepad[]): string => {
+    const parts: string[] = [];
+    for (const pad of pads) {
+      if (!rest.has(pad.index)) rest.set(pad.index, [...pad.axes]);
+      const resting = rest.get(pad.index)!;
+      pad.buttons.forEach((b, i) => {
+        if (b.pressed) parts.push(describeBinding({ type: 'button', index: i }, pad.mapping === 'standard'));
+      });
+      pad.axes.forEach((value, i) => {
+        if (Math.abs(value - (resting[i] ?? 0)) > 0.3) parts.push(`Axis ${i} (${value > 0 ? '+' : ''}${value.toFixed(2)})`);
+      });
+    }
+    return parts.length > 0 ? `Pressed: ${parts.join(' · ')}` : 'Press anything on the controller to see it here.';
+  };
+
+  let lastNamed = standard();
 
   return {
     element: h(
       'section',
-      { className: 'screen panel' },
+      { className: 'screen panel controller' },
       h('h2', { textContent: 'Controller' }),
       status,
-      h('p', { className: 'hint', textContent: 'Click an action, then press the button on your gamepad or guitar. Esc cancels.' }),
-      ...rows,
+      preview,
+      raw,
+      h('p', { className: 'hint', textContent: 'Click a cell (or move to it with strum and press Start), then press the button or key for that action. Esc cancels. Frets here only light up, they never navigate.' }),
+      table,
       h(
         'div',
         { className: 'buttons' },
-        button('Reset defaults', () => {
+        button('Reset controller', () => {
           app.settings.gamepad = { ...DEFAULT_GAMEPAD_MAPPING };
           app.save();
-          waiting = null;
-          refresh();
+          stopListening();
+        }),
+        button('Reset keyboard', () => {
+          app.settings.keyboard = copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING);
+          app.save();
+          stopListening();
         }),
         button('Back', () => app.go.menu()),
       ),
     ),
     frame() {
       const pads = connectedPads();
-      const text = pads.length > 0 ? `Detected: ${pads.map((p) => p.id).join(', ')}` : 'No controller detected. Press any button on it.';
+      const text = pads.length > 0 ? `Detected: ${pads.map((p) => p.id).join(', ')}` : 'No controller detected. Press any button on it to wake it up.';
       if (status.textContent !== text) status.textContent = text;
-      if (!waiting) return;
+      const rawText = describeRaw(pads);
+      if (raw.textContent !== rawText) raw.textContent = rawText;
+      // Names appear once a standard-layout pad shows up.
+      const named = standard();
+      if (named !== lastNamed) {
+        lastNamed = named;
+        refresh();
+      }
+
+      for (const action of ACTIONS) {
+        const on = held.has(action);
+        lights.get(action)!.classList.toggle('on', on);
+        rows.get(action)!.classList.toggle('on', on);
+      }
+
+      if (settling && !pads.some((pad) => isActive(settling!, pad))) settling = null;
+      if (waiting?.device !== 'pad') return;
 
       for (const pad of pads) {
         const baseline = baselines.get(pad.index);
@@ -90,19 +201,34 @@ export function controllerScreen(app: AppContext): Screen {
         if (!binding) continue;
         // Wait for two equal readings so analog axes are not captured mid-travel.
         if (candidate && sameBinding(candidate, binding)) {
-          assign(waiting, binding);
-          waiting = null;
-          refresh();
+          app.settings.gamepad = rebindPad(app.settings.gamepad, waiting.action, binding);
+          app.save();
+          settling = binding;
+          stopListening();
         }
         candidate = binding;
         return;
       }
     },
-    action() {},
+    action(event: ActionEvent) {
+      if (event.down) held.add(event.action);
+      else held.delete(event.action);
+      // While binding, or until the control just bound is let go, presses only light the preview.
+      if (waiting || (settling && event.source === 'pad')) return;
+      if (event.source !== 'pad' || !event.down) return;
+      // Frets are being tested here, so they never navigate: strum moves the focus and Start picks.
+      if (event.action === 'strumUp' || event.action === 'strumDown') app.navigate(event);
+      else if (event.action === 'pause') {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLButtonElement && focused.closest('.controller')) focused.click();
+      }
+    },
     back() {
       if (!waiting) return app.go.menu();
-      waiting = null;
-      refresh();
+      stopListening();
+    },
+    dispose() {
+      window.removeEventListener('keydown', onKey, true);
     },
   };
 }

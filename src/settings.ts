@@ -1,4 +1,12 @@
-import { DEFAULT_GAMEPAD_MAPPING, isGamepadMapping, type GamepadMapping } from './input/mapping';
+import {
+  copyKeyboardMapping,
+  DEFAULT_GAMEPAD_MAPPING,
+  DEFAULT_KEYBOARD_MAPPING,
+  isGamepadMapping,
+  isKeyboardMapping,
+  type GamepadMapping,
+  type KeyboardMapping,
+} from './input/mapping';
 import { isNeckStyle, isNoteStyle, isPowerEffect, type NeckStyle, type NoteStyle, type PowerEffect } from './render/styles';
 
 export interface Settings {
@@ -9,6 +17,7 @@ export interface Settings {
   travelTime: number;
   volume: number;
   gamepad: GamepadMapping;
+  keyboard: KeyboardMapping;
   neckStyle: NeckStyle;
   noteStyle: NoteStyle;
   powerEffect: PowerEffect;
@@ -17,7 +26,7 @@ export interface Settings {
 const KEY = 'riff-rush:settings';
 
 export function defaultSettings(): Settings {
-  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning' };
+  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, keyboard: copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING), neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning' };
 }
 
 export function loadSettings(): Settings {
@@ -33,6 +42,8 @@ export function loadSettings(): Settings {
     if (isPowerEffect(stored.powerEffect)) settings.powerEffect = stored.powerEffect;
     const merged = { ...DEFAULT_GAMEPAD_MAPPING, ...(stored.gamepad as object | undefined) };
     if (isGamepadMapping(merged)) settings.gamepad = merged;
+    const keys = { ...DEFAULT_KEYBOARD_MAPPING, ...(stored.keyboard as object | undefined) };
+    if (isKeyboardMapping(keys)) settings.keyboard = copyKeyboardMapping(keys);
   } catch {
     // Unavailable or corrupted storage: keep the defaults.
   }

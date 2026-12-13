@@ -65,8 +65,15 @@ export function sameBinding(a: Binding, b: Binding): boolean {
   return a.type === 'button' || (b.type === 'axis' && Math.abs(a.value - b.value) < 0.1);
 }
 
-export function describeBinding(binding: Binding): string {
-  if (binding.type === 'button') return `Button ${binding.index}`;
+/** Button names on the browser's "standard" gamepad layout (Xbox-style labels). */
+const STANDARD_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start', 'L3', 'R3', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →', 'Home'];
+
+/** `standard`: the pad reports the standard layout, so buttons can be named. */
+export function describeBinding(binding: Binding, standard = false): string {
+  if (binding.type === 'button') {
+    const name = standard ? STANDARD_BUTTONS[binding.index] : undefined;
+    return name ? `${name} (${binding.index})` : `Button ${binding.index}`;
+  }
   return `Axis ${binding.index} (${binding.value > 0 ? '+' : ''}${binding.value.toFixed(2)})`;
 }
 
@@ -77,5 +84,100 @@ export function isGamepadMapping(value: unknown): value is GamepadMapping {
     const b = record[action];
     if (!b || !Number.isInteger(b.index)) return false;
     return b.type === 'button' || (b.type === 'axis' && Number.isFinite(b.value));
+  });
+}
+
+/** Keyboard codes (`KeyboardEvent.code`) per action. Escape always pauses as well, so menus stay escapable. */
+export type KeyboardMapping = Record<Action, string[]>;
+
+export const DEFAULT_KEYBOARD_MAPPING: KeyboardMapping = {
+  green: ['KeyA'],
+  red: ['KeyS'],
+  yellow: ['KeyD'],
+  blue: ['KeyF'],
+  orange: ['KeyG'],
+  strumUp: ['ArrowUp'],
+  strumDown: ['ArrowDown', 'Enter', 'NumpadEnter'],
+  pause: ['Escape'],
+  power: ['Space', 'ShiftRight'],
+};
+
+export function copyKeyboardMapping(mapping: KeyboardMapping): KeyboardMapping {
+  return Object.fromEntries(ACTIONS.map((action) => [action, [...mapping[action]]])) as KeyboardMapping;
+}
+
+export function actionForKey(mapping: KeyboardMapping, code: string): Action | undefined {
+  if (code === 'Escape') return 'pause';
+  return ACTIONS.find((action) => mapping[action].includes(code));
+}
+
+/** Gives `code` to `action` alone; an action left without keys takes the ones `action` had. */
+export function rebindKey(mapping: KeyboardMapping, action: Action, code: string): KeyboardMapping {
+  const next = copyKeyboardMapping(mapping);
+  const previous = next[action];
+  for (const other of ACTIONS) {
+    if (other === action || !next[other].includes(code)) continue;
+    next[other] = next[other].filter((c) => c !== code);
+    if (next[other].length === 0) next[other] = previous.filter((c) => c !== code);
+  }
+  next[action] = [code];
+  return next;
+}
+
+/** Gives `binding` to `action`; whoever had it takes the binding `action` had. */
+export function rebindPad(mapping: GamepadMapping, action: Action, binding: Binding): GamepadMapping {
+  const next = { ...mapping };
+  for (const other of ACTIONS) if (other !== action && sameBinding(next[other], binding)) next[other] = next[action];
+  next[action] = binding;
+  return next;
+}
+
+const KEY_NAMES: Record<string, string> = {
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  Space: 'Space',
+  Enter: 'Enter',
+  NumpadEnter: 'Num Enter',
+  ShiftLeft: 'L Shift',
+  ShiftRight: 'R Shift',
+  ControlLeft: 'L Ctrl',
+  ControlRight: 'R Ctrl',
+  AltLeft: 'L Alt',
+  AltRight: 'R Alt',
+  Escape: 'Esc',
+  Backspace: 'Backspace',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backslash: '\\',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Minus: '-',
+  Equal: '=',
+  Backquote: '`',
+};
+
+export function describeKey(code: string): string {
+  if (KEY_NAMES[code]) return KEY_NAMES[code];
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
+  return code;
+}
+
+export function describeKeys(codes: readonly string[]): string {
+  return codes.map(describeKey).join(' / ');
+}
+
+export function isKeyboardMapping(value: unknown): value is KeyboardMapping {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return ACTIONS.every((action) => {
+    const keys = record[action];
+    return Array.isArray(keys) && keys.length > 0 && keys.every((k) => typeof k === 'string' && k.length > 0);
   });
 }
