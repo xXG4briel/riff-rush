@@ -413,12 +413,12 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         }
       } else if (over) app.show(resultScreen(app, song, difficulty, session, practice));
     },
-    action({ action, down, source }) {
+    action({ action, down, source, at }) {
       if (down) lastSource = source;
       if (action === 'pause') {
         if (down) togglePause();
       } else if (FRET_ACTIONS.includes(action) || action === 'power' || action === 'strumUp' || action === 'strumDown') {
-        session?.handle(action, down);
+        session?.handle(action, down, at);
       }
     },
     // While loading there is nothing to pause: Escape leaves.

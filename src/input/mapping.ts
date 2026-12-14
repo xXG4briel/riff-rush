@@ -37,6 +37,8 @@ export const DEFAULT_GAMEPAD_MAPPING: GamepadMapping = {
 export interface PadState {
   buttons: readonly { pressed: boolean }[];
   axes: readonly number[];
+  /** When the pad's state last changed (performance.now() ms), as the Gamepad API reports it. */
+  timestamp?: number;
 }
 
 export function isActive(binding: Binding, pad: PadState): boolean {

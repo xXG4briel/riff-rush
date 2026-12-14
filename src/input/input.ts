@@ -4,6 +4,17 @@ export interface ActionEvent {
   action: Action;
   down: boolean;
   source: 'key' | 'pad' | 'touch';
+  /** When the button actually went down or up (performance.now() ms), if known: the game may handle it a frame later. */
+  at?: number;
+}
+
+/** A device timestamp older than this is not trusted (stale or on another clock). */
+const MAX_INPUT_AGE = 100;
+/** A timestamp from the event, or undefined when it is missing or not believable. */
+function stamp(time: number | undefined): number | undefined {
+  if (!time) return undefined;
+  const age = performance.now() - time;
+  return age >= 0 && age <= MAX_INPUT_AGE ? time : undefined;
 }
 
 export function connectedPads(): Gamepad[] {
@@ -38,11 +49,14 @@ export class Input {
     const mapping = this.mapping();
     // Frets come first in ACTIONS, so a fret and strum seen in the same frame apply in that order.
     for (const action of ACTIONS) {
-      const down = pads.some((pad) => isActive(mapping[action], pad));
+      const active = pads.filter((pad) => isActive(mapping[action], pad));
+      const down = active.length > 0;
       if (down === this.padHeld.has(action)) continue;
       if (down) this.padHeld.add(action);
       else this.padHeld.delete(action);
-      this.emit({ action, down, source: 'pad' });
+      // Polled once a frame: the pad's own timestamp says when the button really changed.
+      const changed = (down ? active : pads).reduce((latest, pad) => Math.max(latest, pad.timestamp ?? 0), 0);
+      this.emit({ action, down, source: 'pad', at: stamp(changed) });
     }
   }
 
@@ -60,7 +74,7 @@ export class Input {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       this.keysHeld.set(event.code, action);
     } else this.keysHeld.delete(event.code);
-    this.emit({ action, down, source: 'key' });
+    this.emit({ action, down, source: 'key', at: stamp(event.timeStamp) });
   }
 
   private releaseKeys(): void {

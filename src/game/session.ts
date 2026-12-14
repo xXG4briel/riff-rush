@@ -81,16 +81,22 @@ export class Session {
     this.player.stop();
   }
 
-  handle(action: Action, down: boolean): void {
+  /**
+   * `at`: when the button really changed (performance.now() ms). The event may reach the game
+   * a frame later, while the screen is being drawn; judging it at the moment it happened keeps
+   * a slow frame from making the player late.
+   */
+  handle(action: Action, down: boolean, at?: number): void {
     if (this.paused) return;
+    const time = this.time - (at === undefined ? 0 : Math.max(0, performance.now() - at) / 1000);
     const lane = FRET_ACTIONS.indexOf(action);
     if (lane >= 0) {
-      if (down) this.judge.fretDown(lane, this.time);
-      else this.judge.fretUp(lane, this.time);
+      if (down) this.judge.fretDown(lane, time);
+      else this.judge.fretUp(lane, time);
     } else if (down && action === 'power') {
-      this.judge.activatePower(this.time);
+      this.judge.activatePower(time);
     } else if (down && (action === 'strumUp' || action === 'strumDown') && this.player.time >= this.liveFrom) {
-      this.judge.strum(this.time);
+      this.judge.strum(time);
     }
   }
 

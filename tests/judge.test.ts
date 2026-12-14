@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note } from '../src/chart/types';
-import { fretsMatch, Judge, multiplierFor, rate } from '../src/game/judge';
+import { fretsMatch, Judge, multiplierFor, rate, tapMatches } from '../src/game/judge';
 
 const note = (time: number, mask = 1, duration = 0, beats = 0): Note => ({ time, mask, duration, beats });
 const series = (count: number) => Array.from({ length: count }, (_, i) => note(1 + i));
@@ -148,5 +148,33 @@ describe('off-time notes', () => {
     const untouched = new Judge([note]);
     untouched.update(2);
     for (const judge of [hit, wrongFret, stray, untouched]) expect(offbeats(judge)).toEqual([]);
+  });
+});
+
+describe('no-strum mode with fast fingers', () => {
+  it('plays the pressed fret even while a higher one is still down', () => {
+    expect(tapMatches(0b00100, 0b01100, 0b00100)).toBe(true);
+    expect(tapMatches(0b00100, 0b01100, 0b01000)).toBe(false);
+    // Chords still need all their frets.
+    expect(tapMatches(0b00110, 0b00100, 0b00100)).toBe(false);
+    expect(tapMatches(0b00110, 0b10110, 0b00010)).toBe(true);
+  });
+
+  it('hits a descending run when each key goes down before the last one is up', () => {
+    // Orange, blue, yellow, red, green, 80 ms apart.
+    const notes = [4, 3, 2, 1, 0].map((lane, i) => note(1 + i * 0.08, 1 << lane));
+    const judge = new Judge(notes, true);
+    notes.forEach((n, i) => {
+      judge.fretDown(Math.log2(n.mask), n.time + 0.01);
+      if (i > 0) judge.fretUp(Math.log2(notes[i - 1]!.mask), n.time + 0.03);
+    });
+    expect(judge.states).toEqual(['hit', 'hit', 'hit', 'hit', 'hit']);
+    expect(judge.combo).toBe(5);
+  });
+
+  it('still rejects a fret that is not part of the note', () => {
+    const judge = new Judge([note(1, 0b00100)], true);
+    judge.fretDown(3, 1);
+    expect(judge.states[0]).toBe('pending');
   });
 });

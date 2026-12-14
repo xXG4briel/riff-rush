@@ -48,6 +48,15 @@ export function multiplierFor(combo: number): number {
   return Math.min(4, 1 + Math.floor(combo / 10));
 }
 
+/**
+ * No-strum mode: the fret just pressed plays the note, whatever else is still held, because
+ * on a keyboard the next key often goes down before the last one is up. A chord still needs
+ * all of its frets held.
+ */
+export function tapMatches(noteMask: number, held: number, pressed: number): boolean {
+  return (noteMask & pressed) !== 0 && (held & noteMask) === noteMask;
+}
+
 /** Single notes allow lower frets to stay held ("anchoring"); chords need exactly their frets. */
 export function fretsMatch(noteMask: number, held: number): boolean {
   const isChord = (noteMask & (noteMask - 1)) !== 0;
@@ -178,7 +187,8 @@ export class Judge {
       if (pressed !== undefined && (note.mask & pressed) === 0) continue;
       // Frets busy holding an earlier sustain do not spoil the new note.
       const sustaining = this.sustains.reduce((mask, s) => mask | s.mask, 0);
-      if (!fretsMatch(note.mask, this.held & ~(sustaining & ~note.mask))) continue;
+      const held = this.held & ~(sustaining & ~note.mask);
+      if (pressed !== undefined ? !tapMatches(note.mask, held, pressed) : !fretsMatch(note.mask, held)) continue;
 
       // Skipping ahead gives up the older notes.
       for (let j = this.next; j < i; j++) if (this.states[j] === 'pending') this.miss(j);
