@@ -28,3 +28,7 @@ I want to build a browser-based guitar rhythm game, open source (MIT license), i
    - Load a song from the player's computer: select or drag-and-drop a folder in Clone Hero format (song.ogg/mp3 + notes.chart + song.ini). Nothing is uploaded to any server.
 8. **.chart parser:** read [Song] (Resolution, Offset), [SyncTrack] (BPM and time-signature changes) and [ExpertSingle]/[HardSingle]/[MediumSingle]/[EasySingle]. Convert ticks → seconds, accounting for BPM changes. Skip unknown sections without breaking.
 9. **Screens:** main menu, song and
+
+
+## Git
+- Commit messages are written entirely in lowercase: subject, body and trailers.

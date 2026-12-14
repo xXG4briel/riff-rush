@@ -30,7 +30,8 @@ async function main(): Promise<void> {
     antialias: true,
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio, 2),
-    background: '#050505',
+    // See-through, so the band on stage (#backdrop) shows behind the highway; the page itself is dark.
+    backgroundAlpha: 0,
   });
   stage.append(pixi.canvas);
   // Shown by CSS only on a phone held upright.

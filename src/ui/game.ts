@@ -5,6 +5,10 @@ import { Session } from '../game/session';
 import { createBeatConverter } from '../chart/tempo';
 import type { JudgeEvent } from '../game/judge';
 import { StarPowerManager } from '../game/starpower';
+import { Director } from '../stage/director';
+import { openBackdrop, showBackdrop } from '../stage/backdrop';
+import type { StageScene } from '../stage/types';
+import { AutoPlayer, autoplayRequested } from '../game/autoplay';
 import type { ActionEvent } from '../input/input';
 import { DEFAULT_GAMEPAD_MAPPING, describeBinding, describeKey, FRET_ACTIONS } from '../input/mapping';
 import type { Duel, Progress } from '../net/duel';
@@ -191,7 +195,12 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     else (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  // Dev-only demo bot (`?autoplay`): plays every note, and keeps playing when the window loses focus.
+  const bot = !match && autoplayRequested()
+    ? new AutoPlayer(() => notes, (action, down) => app.input.press(action, down, 'key'), !(app.settings.noStrum))
+    : null;
   const autoPause = () => {
+    if (bot) return;
     if (!match && session && !session.paused) togglePause();
   };
   const onVisibility = () => {
@@ -210,6 +219,22 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const phrases = practice ? [] : (song.chart.phrases?.[difficulty] ?? []);
   const toBeats = createBeatConverter(song.chart.tempos, song.chart.resolution, song.chart.offset);
   const starPower = new StarPowerManager(phrases, toBeats);
+
+  // Play mode only (like the record): the band on stage behind the highway, cut by a camera director.
+  let stage: StageScene | null = null;
+  let director: Director | null = null;
+  let stagePowered = false;
+  let stageShown = false;
+  if (!match && !practice && app.settings.backdrop === 'band') {
+    element.classList.add('band');
+    void openBackdrop(app.settings.stageQuality).then((scene) => {
+      if (disposed) return;
+      // No 3D here: the record comes back.
+      if (!scene) return element.classList.remove('band');
+      scene.reset();
+      stage = scene;
+    });
+  }
 
   const mirror = match ? new Mirror(notes, new StarPowerManager(phrases, toBeats)) : null;
   let sentHeld = 0;
@@ -240,6 +265,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       if (disposed) return;
       notes = playing;
       app.highway.reset();
+      if (!match && !practice) director = new Director(notes, song.chart.sections);
       session = new Session(buffer, notes, match?.duel.rules?.noStrum ?? app.settings.noStrum, app.settings.offsetMs / 1000, starPower);
       session.judge.noFail = !!practice;
       session.crowdReacts = !practice;
@@ -277,6 +303,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     element,
     frame() {
       if (!session) return;
+      if (bot && !session.paused) bot.update(session.time, session.judge.canActivatePower);
       const events = session.update();
       events.forEach(show);
       for (const e of events) {
@@ -284,6 +311,17 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         else if (e.type === 'miss' || e.type === 'overstrum') charge.mistake();
       }
       const { judge, time } = session;
+      // Paused: the band freezes on its last frame.
+      if (stage && director && !session.paused) {
+        for (const e of events) if (e.type === 'hit') stage.hit(time, notes[e.index]!.mask);
+        if (starPower.active !== stagePowered) {
+          stagePowered = starPower.active;
+          stage.power(stagePowered, time);
+        }
+        const beat = toBeats(time);
+        stage.update(time, beat, director.shotAt(time, beat, stagePowered));
+        if (!stageShown) showBackdrop((stageShown = true));
+      }
 
       // The opening animation takes the whole lead-in, so the song starts when it ends.
       const intro = (at: number) => (at < 0 && session!.leadIn > 0 ? Math.min(1, Math.max(0, (at + session!.leadIn) / session!.leadIn)) : undefined);
@@ -389,6 +427,8 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     },
     dispose() {
       disposed = true;
+      bot?.release();
+      if (stageShown) showBackdrop(false);
       app.highway.neckStyle = playerLook.neck;
       app.highway.noteStyle = playerLook.notes;
       session?.stop();

@@ -7,6 +7,7 @@ import {
   type GamepadMapping,
   type KeyboardMapping,
 } from './input/mapping';
+import { isBackdrop, isStageQuality, type Backdrop, type StageQuality } from './stage/types';
 import { isNeckStyle, isNoteStyle, isPowerEffect, type NeckStyle, type NoteStyle, type PowerEffect } from './render/styles';
 
 export interface Settings {
@@ -21,12 +22,18 @@ export interface Settings {
   neckStyle: NeckStyle;
   noteStyle: NoteStyle;
   powerEffect: PowerEffect;
+  /** Behind the highway in Play mode. */
+  backdrop: Backdrop;
+  stageQuality: StageQuality;
 }
+
+/** Phones and tablets start with the record and the light stage: the band costs battery and frames. */
+const smallDevice = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const KEY = 'riff-rush:settings';
 
 export function defaultSettings(): Settings {
-  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, keyboard: copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING), neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning' };
+  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, keyboard: copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING), neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning', backdrop: smallDevice() ? 'vinyl' : 'band', stageQuality: smallDevice() ? 'low' : 'high' };
 }
 
 export function loadSettings(): Settings {
@@ -40,6 +47,8 @@ export function loadSettings(): Settings {
     if (isNeckStyle(stored.neckStyle)) settings.neckStyle = stored.neckStyle;
     if (isNoteStyle(stored.noteStyle)) settings.noteStyle = stored.noteStyle;
     if (isPowerEffect(stored.powerEffect)) settings.powerEffect = stored.powerEffect;
+    if (isBackdrop(stored.backdrop)) settings.backdrop = stored.backdrop;
+    if (isStageQuality(stored.stageQuality)) settings.stageQuality = stored.stageQuality;
     const merged = { ...DEFAULT_GAMEPAD_MAPPING, ...(stored.gamepad as object | undefined) };
     if (isGamepadMapping(merged)) settings.gamepad = merged;
     const keys = { ...DEFAULT_KEYBOARD_MAPPING, ...(stored.keyboard as object | undefined) };

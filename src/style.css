@@ -12,7 +12,9 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 400 16px/1.5 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: 0.02em; }
-#stage, #ui { position: fixed; inset: 0; }
+#backdrop, #stage, #ui { position: fixed; inset: 0; }
+#backdrop[hidden] { display: none; }
+#backdrop canvas { display: block; width: 100%; height: 100%; }
 #ui { display: flex; overflow: auto; }
 /* Menus keep clear of notches and rounded corners; the game handles them itself. */
 body:not(.playing) #ui { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -302,6 +304,9 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 .vinyl-label { position: absolute; inset: 33%; border-radius: 50%; background: radial-gradient(circle, #050505 0 7%, #ffb000 8% 10%, var(--accent) 11% 100%); box-shadow: inset 0 0 0 3px #00000055; }
 .vinyl-label::after { content: 'RIFF RUSH'; position: absolute; top: 22%; width: 100%; text-align: center; font: 700 clamp(6px, 1vh, 10px) var(--heading); letter-spacing: 0.1em; color: #fff; }
 .stopped .vinyl { animation-play-state: paused; }
+/* The band plays behind the highway instead of the record; the song name stays. */
+.game.band .vinyl { display: none; }
+.game.band .now-playing .np-title, .game.band .now-playing .np-artist { text-shadow: 0 2px 6px #000, 0 0 12px #000; }
 @keyframes vinyl-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .vinyl { animation-duration: 6s; } }
 .game.touch .np-artist { display: none; }

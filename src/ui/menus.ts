@@ -7,6 +7,7 @@ import { filesFromInput, loadSongs, type SongFile } from '../songs/library';
 import { addToLibrary, forgetSong } from '../songs/store';
 import { HighwayPreview } from '../render/preview';
 import { NECK_STYLE_NAMES, NECK_STYLES, NOTE_STYLE_NAMES, NOTE_STYLES, POWER_EFFECT_NAMES, POWER_EFFECTS } from '../render/styles';
+import { BACKDROP_NAMES, BACKDROPS, STAGE_QUALITIES, STAGE_QUALITY_NAMES } from '../stage/types';
 import { button, h } from './dom';
 import { isTouchDevice } from './touchpad';
 import type { AppContext, Screen } from './screen';
@@ -432,6 +433,8 @@ export function settingsScreen(app: AppContext): Screen {
     choice('Neck', NECK_STYLES, NECK_STYLE_NAMES, settings.neckStyle, (v) => (settings.neckStyle = v)),
     choice('Notes', NOTE_STYLES, NOTE_STYLE_NAMES, settings.noteStyle, (v) => (settings.noteStyle = v)),
     choice('Star Power effect', POWER_EFFECTS, POWER_EFFECT_NAMES, settings.powerEffect, (v) => (settings.powerEffect = v)),
+    choice('Background', BACKDROPS, BACKDROP_NAMES, settings.backdrop, (v) => (settings.backdrop = v)),
+    choice('Stage quality', STAGE_QUALITIES, STAGE_QUALITY_NAMES, settings.stageQuality, (v) => (settings.stageQuality = v)),
     h('label', { className: 'row' }, h('span', { textContent: 'No-strum mode (beginner)' }), noStrum),
     // Shown as a speed: moving right makes notes travel faster.
     slider('Note speed', 1, 10, 1, Math.round((2.4 - settings.travelTime) / 0.18), String, (v) => (settings.travelTime = 2.4 - v * 0.18)),

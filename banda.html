@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>RIFF RUSH — Stage sample</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: Oswald, system-ui, sans-serif; color: #fff; }
+      .layer { position: fixed; inset: 0; }
+      .layer canvas { display: block; width: 100%; height: 100%; }
+      .info { position: fixed; top: 12px; left: 12px; padding: 10px 14px; background: #000a; border: 1px solid #fff2; border-radius: 6px; font-size: 14px; line-height: 1.5; z-index: 2; }
+      .info b { color: #ffb000; letter-spacing: 0.05em; }
+      .info a { color: #fff; margin-right: 10px; }
+      .info a[aria-current] { color: #ffb000; font-weight: 700; text-decoration: none; }
+      .info kbd { background: #fff2; padding: 0 5px; border-radius: 3px; }
+    </style>
+  </head>
+  <body>
+    <div id="back" class="layer"></div>
+    <div id="front" class="layer"></div>
+    <div class="info">
+      <b>STAGE · TAKE: <span id="take"></span></b><br />
+      Quality: <a href="?qualidade=high">high</a><a href="?qualidade=low">low</a><br />
+      <kbd>1</kbd>–<kbd>7</kbd> wide, top, front, guitarist, guitarist hard part, vocalist, drummer · <kbd>0</kbd> director<br />
+      <kbd>H</kbd> hide/show highway · <kbd>P</kbd> Star Power
+    </div>
+    <script type="module" src="/src/demo/banda.ts"></script>
+  </body>
+</html>

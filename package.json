@@ -16,9 +16,11 @@
   "dependencies": {
     "@fontsource/oswald": "^5.3.1",
     "pixi.js": "^8.23.0",
+    "three": "^0.187.0",
     "trystero": "^0.27.0"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "typescript": "~5.9",
     "vite": "^6.4.6",
     "vitest": "^4.1.12"
