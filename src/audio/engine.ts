@@ -61,8 +61,12 @@ export async function unlockAudio(): Promise<void> {
  * Plays one buffer and is the game's only clock: song time is always derived
  * from `AudioContext.currentTime`.
  */
+/** A stopped song fades out this fast instead of cutting off with a click. */
+const STOP_FADE = 0.03;
+
 export class SongPlayer {
   private source: AudioBufferSourceNode | null = null;
+  private gain: GainNode | null = null;
   private startedAt = 0;
   private pausedAt = 0;
 
@@ -77,7 +81,8 @@ export class SongPlayer {
     this.startedAt = when - Math.max(0, position);
     this.source = ctx.createBufferSource();
     this.source.buffer = this.buffer;
-    this.source.connect(output());
+    this.gain = ctx.createGain();
+    this.source.connect(this.gain).connect(output());
     this.source.start(when, Math.max(0, position));
   }
 
@@ -93,10 +98,18 @@ export class SongPlayer {
   }
 
   stop(): void {
-    if (!this.source) return;
-    this.source.stop();
-    this.source.disconnect();
+    if (!this.source || !this.gain) return;
+    const now = audioContext().currentTime;
+    const { source, gain } = this;
+    gain.gain.setValueAtTime(1, now);
+    gain.gain.linearRampToValueAtTime(0, now + STOP_FADE);
+    source.stop(now + STOP_FADE);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
     this.source = null;
+    this.gain = null;
   }
 }
 

@@ -1,3 +1,5 @@
+import { tr } from '../i18n';
+
 /** How the neck under the notes looks. */
 export const NECK_STYLES = ['wood', 'neon', 'midnight'] as const;
 export type NeckStyle = (typeof NECK_STYLES)[number];
@@ -12,21 +14,22 @@ export type NoteStyle = (typeof NOTE_STYLES)[number];
 export const POWER_EFFECTS = ['lightning', 'gradient', 'off'] as const;
 export type PowerEffect = (typeof POWER_EFFECTS)[number];
 
+// Names are read in the current language each time.
 export const POWER_EFFECT_NAMES: Record<PowerEffect, string> = {
-  lightning: 'Lightning',
-  gradient: 'Blue glow',
-  off: 'Off',
+  get lightning() { return tr('Lightning', 'Raios'); },
+  get gradient() { return tr('Blue glow', 'Brilho azul'); },
+  get off() { return tr('Off', 'Desligado'); },
 };
 
 export const NECK_STYLE_NAMES: Record<NeckStyle, string> = {
-  wood: 'Classic wood',
+  get wood() { return tr('Classic wood', 'Madeira clássica'); },
   neon: 'Synthwave',
-  midnight: 'Midnight',
+  get midnight() { return tr('Midnight', 'Meia-noite'); },
 };
 
 export const NOTE_STYLE_NAMES: Record<NoteStyle, string> = {
-  classic: 'Classic',
-  minimal: 'Minimal',
+  get classic() { return tr('Classic', 'Clássico'); },
+  get minimal() { return tr('Minimal', 'Minimalista'); },
   neon: 'Neon',
 };
 

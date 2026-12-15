@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { DEPTH, scaleAt, xAt, yAt, type Layout } from '../render/projection';
 
 export const LAMP_COUNT = 4;
@@ -133,7 +134,7 @@ export function lamps(layout: 'row' | 'rail'): {
         bulb.style.setProperty('--delay', !active && was > 0 && level === 0 ? `${(base + i) * OFF_STEP_MS}ms` : '0ms');
       });
       element.classList.toggle('active', active);
-      element.setAttribute('aria-label', `Lamps: ${levels.filter((v) => v > 0.5).length} of ${LAMP_COUNT} lit`);
+      element.setAttribute('aria-label', tr(`Lamps: ${levels.filter((v) => v > 0.5).length} of ${LAMP_COUNT} lit`, `Lâmpadas: ${levels.filter((v) => v > 0.5).length} de ${LAMP_COUNT} acesas`));
     },
   };
 }

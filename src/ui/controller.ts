@@ -21,6 +21,7 @@ import {
 import { LANE_COLORS } from '../render/highway';
 import { button, h } from './dom';
 import type { AppContext, Screen } from './screen';
+import { tr } from '../i18n';
 
 const snapshot = (pad: Gamepad): PadState => ({
   buttons: pad.buttons.map((b) => ({ pressed: b.pressed })),
@@ -30,6 +31,8 @@ const snapshot = (pad: Gamepad): PadState => ({
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 type Device = 'pad' | 'key';
+
+const fretColorNames = () => [tr('Green', 'Verde'), tr('Red', 'Vermelho'), tr('Yellow', 'Amarelo'), tr('Blue', 'Azul'), tr('Orange', 'Laranja')];
 
 /**
  * Shows every action lighting up live and lets the player rebind each one,
@@ -60,8 +63,8 @@ export function controllerScreen(app: AppContext): Screen {
       const listening = waiting?.action === action;
       const pad = padCells.get(action)!;
       const key = keyCells.get(action)!;
-      pad.textContent = listening && waiting!.device === 'pad' ? 'Press a button…' : describeBinding(app.settings.gamepad[action], named);
-      key.textContent = listening && waiting!.device === 'key' ? 'Press a key…' : describeKeys(app.settings.keyboard[action]);
+      pad.textContent = listening && waiting!.device === 'pad' ? tr('Press a button…', 'Aperte um botão…') : describeBinding(app.settings.gamepad[action], named);
+      key.textContent = listening && waiting!.device === 'key' ? tr('Press a key…', 'Aperte uma tecla…') : describeKeys(app.settings.keyboard[action]);
       pad.classList.toggle('listening', listening && waiting!.device === 'pad');
       key.classList.toggle('listening', listening && waiting!.device === 'key');
     }
@@ -103,14 +106,14 @@ export function controllerScreen(app: AppContext): Screen {
   const preview = h(
     'div',
     { className: 'pad-preview' },
-    h('div', { className: 'pad-frets' }, ...FRET_ACTIONS.map((action, lane) => light(action, ACTION_LABELS[action].split(' ')[0]!, LANE_COLORS[lane]))),
-    h('div', { className: 'pad-extras' }, light('strumUp', 'Strum ↑'), light('strumDown', 'Strum ↓'), light('power', 'Star Power'), light('pause', 'Pause')),
+    h('div', { className: 'pad-frets' }, ...FRET_ACTIONS.map((action, lane) => light(action, fretColorNames()[lane]!, LANE_COLORS[lane]))),
+    h('div', { className: 'pad-extras' }, light('strumUp', tr('Strum ↑', 'Palheta ↑')), light('strumDown', tr('Strum ↓', 'Palheta ↓')), light('power', 'Star Power'), light('pause', tr('Pause', 'Pausa'))),
   );
 
   const table = h(
     'div',
     { className: 'pad-table' },
-    h('div', { className: 'pad-row head' }, h('span', { textContent: 'Action' }), h('span', { textContent: 'Controller' }), h('span', { textContent: 'Keyboard' })),
+    h('div', { className: 'pad-row head' }, h('span', { textContent: tr('Action', 'Ação') }), h('span', { textContent: tr('Controller', 'Controle') }), h('span', { textContent: tr('Keyboard', 'Teclado') })),
     ...ACTIONS.map((action) => {
       const pad = button('', () => listen(action, 'pad'));
       const key = button('', () => listen(action, 'key'));
@@ -135,10 +138,10 @@ export function controllerScreen(app: AppContext): Screen {
         if (b.pressed) parts.push(describeBinding({ type: 'button', index: i }, pad.mapping === 'standard'));
       });
       pad.axes.forEach((value, i) => {
-        if (Math.abs(value - (resting[i] ?? 0)) > 0.3) parts.push(`Axis ${i} (${value > 0 ? '+' : ''}${value.toFixed(2)})`);
+        if (Math.abs(value - (resting[i] ?? 0)) > 0.3) parts.push(`${tr('Axis', 'Eixo')} ${i} (${value > 0 ? '+' : ''}${value.toFixed(2)})`);
       });
     }
-    return parts.length > 0 ? `Pressed: ${parts.join(' · ')}` : 'Press anything on the controller to see it here.';
+    return parts.length > 0 ? `${tr('Pressed', 'Apertado')}: ${parts.join(' · ')}` : tr('Press anything on the controller to see it here.', 'Aperte qualquer coisa no controle para ver aqui.');
   };
 
   let lastNamed = standard();
@@ -147,31 +150,34 @@ export function controllerScreen(app: AppContext): Screen {
     element: h(
       'section',
       { className: 'screen panel controller' },
-      h('h2', { textContent: 'Controller' }),
+      h('h2', { textContent: tr('Controller', 'Controle') }),
       status,
       preview,
       raw,
-      h('p', { className: 'hint', textContent: 'Click a cell (or move to it with strum and press Start), then press the button or key for that action. Esc cancels. Frets here only light up, they never navigate.' }),
+      h('p', { className: 'hint', textContent: tr(
+        'Click a cell (or move to it with strum and press Start), then press the button or key for that action. Esc cancels. Frets here only light up, they never navigate.',
+        'Clique numa célula (ou vá até ela com a palhetada e aperte Start) e depois aperte o botão ou a tecla dessa ação. Esc cancela. Aqui os trastes só acendem, não navegam.',
+      ) }),
       table,
       h(
         'div',
         { className: 'buttons' },
-        button('Reset controller', () => {
+        button(tr('Reset controller', 'Restaurar controle'), () => {
           app.settings.gamepad = { ...DEFAULT_GAMEPAD_MAPPING };
           app.save();
           stopListening();
         }),
-        button('Reset keyboard', () => {
+        button(tr('Reset keyboard', 'Restaurar teclado'), () => {
           app.settings.keyboard = copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING);
           app.save();
           stopListening();
         }),
-        button('Back', () => app.go.menu()),
+        button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
       ),
     ),
     frame() {
       const pads = connectedPads();
-      const text = pads.length > 0 ? `Detected: ${pads.map((p) => p.id).join(', ')}` : 'No controller detected. Press any button on it to wake it up.';
+      const text = pads.length > 0 ? `${tr('Detected', 'Detectado')}: ${pads.map((p) => p.id).join(', ')}` : tr('No controller detected. Press any button on it to wake it up.', 'Nenhum controle detectado. Aperte qualquer botão nele para acordá-lo.');
       if (status.textContent !== text) status.textContent = text;
       const rawText = describeRaw(pads);
       if (raw.textContent !== rawText) raw.textContent = rawText;

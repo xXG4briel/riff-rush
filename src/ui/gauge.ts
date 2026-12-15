@@ -1,11 +1,12 @@
+import { tr } from '../i18n';
 const SVG = 'http://www.w3.org/2000/svg';
 const CENTER = 100;
 const RADIUS = 74;
 /** Three zones like a classic rock meter: critical, so-so, comfortable. */
 const ZONES = [
-  { from: 0, to: 1 / 3, dim: '#4a0f1c', lit: '#ff2d55', name: 'danger' },
+  { from: 0, to: 1 / 3, dim: '#4a0f1c', lit: '#ff2d55', get name() { return tr('danger', 'perigo'); } },
   { from: 1 / 3, to: 2 / 3, dim: '#4a410e', lit: '#ffe53b', name: 'ok' },
-  { from: 2 / 3, to: 1, dim: '#0c4222', lit: '#2cff7a', name: 'good' },
+  { from: 2 / 3, to: 1, dim: '#0c4222', lit: '#2cff7a', get name() { return tr('good', 'bom'); } },
 ] as const;
 /** Visual gap between zones, in meter units. */
 const GAP = 0.012;
@@ -68,7 +69,7 @@ export function gauge(): { element: SVGElement; set(value: number): void } {
         lamps.forEach((lamp, i) => lamp.setAttribute('stroke', (i === zone ? ZONES[i]?.lit : ZONES[i]?.dim) ?? ''));
       }
       element.classList.toggle('danger', clamped < DANGER_BELOW);
-      element.setAttribute('aria-label', `Rock meter ${percent}%, ${ZONES[zone]?.name}`);
+      element.setAttribute('aria-label', `${tr('Rock meter', 'Medidor de rock')} ${percent}%, ${ZONES[zone]?.name}`);
     },
   };
 }

@@ -23,6 +23,7 @@ import { INTRO_END } from '../render/highway';
 import { layoutFor } from '../render/projection';
 import { LampCharge, lamps, lampsLit, levelsFor, starLevels } from './lamps';
 import type { AppContext, Screen } from './screen';
+import { difficultyName, tr } from '../i18n';
 
 const NONE = [0, 0, 0, 0];
 /** How long the Star Power banner stays big before it shrinks to the top of the screen. */
@@ -41,7 +42,7 @@ async function preparePractice(song: Song, difficulty: Difficulty, practice: Pra
   return practiceCache;
 }
 
-const practiceTitle = (practice: PracticeOptions) => `Practice · ${practice.label} · ${SPEED_NAMES[practice.speed]} (${practice.speed * 100}%)`;
+const practiceTitle = (practice: PracticeOptions) => `${tr('Practice', 'Treino')} · ${practice.label} · ${SPEED_NAMES[practice.speed]} (${practice.speed * 100}%)`;
 
 function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, session: Session, practice?: PracticeOptions): Screen {
   const { judge } = session;
@@ -51,26 +52,26 @@ function resultScreen(app: AppContext, song: Song, difficulty: Difficulty, sessi
     element: h(
       'section',
       { className: 'screen panel center' },
-      h('h2', { textContent: practice ? 'Practice done' : judge.failed ? 'You failed' : 'Song complete', className: judge.failed ? 'failed' : '' }),
-      h('p', { textContent: `${song.name} · ${difficulty}` }),
+      h('h2', { textContent: practice ? tr('Practice done', 'Treino concluído') : judge.failed ? tr('You failed', 'Você falhou') : tr('Song complete', 'Música concluída'), className: judge.failed ? 'failed' : '' }),
+      h('p', { textContent: `${song.name} · ${difficultyName(difficulty)}` }),
       practice ? h('p', { className: 'hint', textContent: practiceTitle(practice) }) : null,
       h('p', { className: 'big', textContent: String(judge.totalScore) }),
       h(
         'div',
         { className: 'stats' },
-        stat('Accuracy', `${judge.accuracy.toFixed(1)}%`),
-        stat('Notes hit', `${judge.perfect + judge.good} / ${judge.notes.length}`),
-        stat('Perfect', String(judge.perfect)),
-        stat('Good', String(judge.good)),
-        stat('Miss', String(judge.missed)),
-        stat('Overstrums', String(judge.overstrums)),
-        stat('Best combo', String(judge.maxCombo)),
+        stat(tr('Accuracy', 'Precisão'), `${judge.accuracy.toFixed(1)}%`),
+        stat(tr('Notes hit', 'Notas acertadas'), `${judge.perfect + judge.good} / ${judge.notes.length}`),
+        stat(tr('Perfect', 'Perfeito'), String(judge.perfect)),
+        stat(tr('Good', 'Bom'), String(judge.good)),
+        stat(tr('Miss', 'Erro'), String(judge.missed)),
+        stat(tr('Overstrums', 'Palhetadas erradas'), String(judge.overstrums)),
+        stat(tr('Best combo', 'Melhor sequência'), String(judge.maxCombo)),
       ),
       h(
         'div',
         { className: 'buttons' },
-        button(practice ? 'Again' : 'Retry', () => app.go.game(song, difficulty, practice)),
-        button(practice ? 'Change part' : 'Songs', () => app.go.songSelect()),
+        button(practice ? tr('Again', 'De novo') : tr('Retry', 'Tentar de novo'), () => app.go.game(song, difficulty, practice)),
+        button(practice ? tr('Change part', 'Trocar trecho') : tr('Songs', 'Músicas'), () => app.go.songSelect()),
         button('Menu', () => app.go.menu()),
       ),
     ),
@@ -97,7 +98,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const powerHint = h('div', { className: 'power-hint' });
   // Star Power ready: a big banner over the highway that names the button to press, then a small reminder.
   const powerKey = h('span');
-  const powerReady = h('div', { className: 'power-ready', hidden: true, role: 'status' }, h('strong', { textContent: '★ Star Power ready ★' }), powerKey);
+  const powerReady = h('div', { className: 'power-ready', hidden: true, role: 'status' }, h('strong', { textContent: tr('★ Star Power ready ★', '★ Star Power pronto ★') }), powerKey);
   let readySince: number | null = null;
   const bulbs = lamps('row');
   const railBulbs = lamps('rail');
@@ -108,7 +109,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const accuracy = h('div');
   const meter = gauge();
   const progressFill = h('div');
-  const center = h('div', { className: 'countdown', textContent: 'Loading…' });
+  const center = h('div', { className: 'countdown', textContent: tr('Loading…', 'Carregando…') });
   const versus = h('div', { className: 'versus', hidden: !match });
   /** The "Blue glow" Star Power effect: a gradient flash over the screen, then glowing edges. */
   const glow = h('div', { className: 'power-glow' });
@@ -125,11 +126,11 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   const pauseMenu = h(
     'div',
     { className: 'panel center pause', hidden: true },
-    h('h2', { textContent: match ? 'The duel goes on!' : 'Paused' }),
-    button('Resume', () => togglePause()),
+    h('h2', { textContent: match ? tr('The duel goes on!', 'O duelo continua!') : tr('Paused', 'Pausado') }),
+    button(tr('Resume', 'Continuar'), () => togglePause()),
     ...(match
-      ? [button('Leave duel', () => app.go.menu())]
-      : [button('Restart', () => app.go.game(song, difficulty, practice)), button('Quit', () => app.go.songSelect())]),
+      ? [button(tr('Leave duel', 'Sair do duelo'), () => app.go.menu())]
+      : [button(tr('Restart', 'Recomeçar'), () => app.go.game(song, difficulty, practice)), button(tr('Quit', 'Sair'), () => app.go.songSelect())]),
   );
 
   const element = h(
@@ -143,7 +144,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       { className: 'hud left' },
       h('div', { className: 'dial' }, bulbs.element, meter.element),
       h('div', { className: 'panel-score' }, score, h('div', { className: 'row' }, multiplier, accuracy)),
-      h('div', { className: 'panel-streak' }, h('span', { textContent: 'Streak' }), combo),
+      h('div', { className: 'panel-streak' }, h('span', { textContent: tr('Streak', 'Sequência') }), combo),
       powerHint,
     ),
     railBulbs.element,
@@ -173,11 +174,11 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
   /** The banner names the button of whatever the player last used. */
   let lastSource: ActionEvent['source'] = touchpad ? 'touch' : 'key';
   const activationPrompt = (): string => {
-    if (lastSource === 'touch') return 'Tap ★';
-    if (lastSource === 'key') return `Press ${describeKey(app.settings.keyboard.power[0]!)}`;
+    if (lastSource === 'touch') return tr('Tap ★', 'Toque em ★');
+    if (lastSource === 'key') return `${tr('Press', 'Aperte')} ${describeKey(app.settings.keyboard.power[0]!)}`;
     const binding = app.settings.gamepad.power;
     const isDefault = binding.type === 'button' && DEFAULT_GAMEPAD_MAPPING.power.type === 'button' && binding.index === DEFAULT_GAMEPAD_MAPPING.power.index;
-    return `Press ${isDefault ? 'RB' : describeBinding(binding)}`;
+    return `${tr('Press', 'Aperte')} ${isDefault ? 'RB' : describeBinding(binding)}`;
   };
 
   function togglePause(): void {
@@ -185,7 +186,13 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     // In a duel the song cannot stop: the menu opens over the running game.
     if (!match) {
       if (session.paused) session.resume(heldFrets());
-      else session.pause();
+      else {
+        session.pause();
+        // Nothing stays frozen mid-hit while paused: no flames, sustains or bot fingers on the frets.
+        bot?.release();
+        session.judge.resync(0);
+        app.highway.reset();
+      }
     }
     const open = match ? pauseMenu.hidden : session.paused;
     pauseMenu.hidden = !open;
@@ -258,7 +265,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
     sentHeld = held;
     match!.duel.show({ held, hit, missed, wrong, power });
   }
-  if (practice) center.textContent = 'Preparing practice…';
+  if (practice) center.textContent = tr('Preparing practice…', 'Preparando o treino…');
   const loaded = practice ? preparePractice(song, difficulty, practice) : song.loadAudio().then((buffer) => ({ buffer, notes }));
   loaded.then(
     ({ buffer, notes: playing }) => {
@@ -274,7 +281,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
       session.start(match ? Math.max(0, match.leadIn - (performance.now() - openedAt) / 1000) : undefined);
     },
     (error: unknown) => {
-      if (!disposed) app.go.songSelect(`Could not decode the audio of "${song.name}": ${String(error)}`);
+      if (!disposed) app.go.songSelect(`${tr('Could not decode the audio of', 'Não foi possível decodificar o áudio de')} "${song.name}": ${String(error)}`);
     },
   );
 
@@ -333,7 +340,8 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         judge,
         time,
         travelTime: app.settings.travelTime,
-        held: heldFrets(),
+        // Paused: the fret buttons rest, whatever is held.
+        held: session.paused ? 0 : heldFrets(),
         power: powered,
         isStar: starPower.visuals.isStarNote,
         intro: intro(time),
@@ -380,7 +388,7 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         mirror.combo = match.duel.remote.combo;
         if (mirror.takeMistake()) app.rival.mistake(past);
         app.rival.draw({ judge: mirror, time: past, travelTime: app.settings.travelTime, held: mirror.held, intro: intro(past), power: mirror.starPower.active, isStar: mirror.starPower.visuals.isStarNote });
-        if (judge.failed) setText(center, 'FAILED');
+        if (judge.failed) setText(center, tr('FAILED', 'FALHOU'));
         const mine: Progress = {
           hits: judge.perfect + judge.good,
           score: judge.totalScore,
@@ -403,8 +411,8 @@ export function gameScreen(app: AppContext, song: Song, difficulty: Difficulty, 
         setText(
           versus,
           match.duel.abandoned
-            ? 'Opponent left'
-            : `Opponent · ${other.hits} hits · ${other.score} pts${other.failed ? ' · FAILED' : ` · combo ${other.combo}`}`,
+            ? tr('Opponent left', 'O oponente saiu')
+            : `${tr('Opponent', 'Oponente')} · ${other.hits} ${tr('hits', 'acertos')} · ${other.score} pts${other.failed ? ` · ${tr('FAILED', 'FALHOU')}` : ` · combo ${other.combo}`}`,
         );
         // A failed player stays and watches until the opponent is done too.
         if (session.finished || (judge.failed && (other.done || match.duel.abandoned))) {

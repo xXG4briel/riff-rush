@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Shot } from './director';
 
 /** A band on stage drawn behind the highway. Driven entirely by the song clock: it keeps no time of its own. */
@@ -17,13 +18,19 @@ export interface StageScene {
 /** What plays behind the highway in Play mode: the band on stage, or the spinning record. */
 export const BACKDROPS = ['band', 'vinyl'] as const;
 export type Backdrop = (typeof BACKDROPS)[number];
-export const BACKDROP_NAMES: Record<Backdrop, string> = { band: 'Live band', vinyl: 'Spinning record' };
+export const BACKDROP_NAMES: Record<Backdrop, string> = {
+  get band() { return tr('Live band', 'Banda ao vivo'); },
+  get vinyl() { return tr('Spinning record', 'Disco girando'); },
+};
 export const isBackdrop = (value: unknown): value is Backdrop => BACKDROPS.includes(value as Backdrop);
 
 /** `low` drops shadows, bloom and resolution, for slower machines. */
 export const STAGE_QUALITIES = ['high', 'low'] as const;
 export type StageQuality = (typeof STAGE_QUALITIES)[number];
-export const STAGE_QUALITY_NAMES: Record<StageQuality, string> = { high: 'High', low: 'Low' };
+export const STAGE_QUALITY_NAMES: Record<StageQuality, string> = {
+  get high() { return tr('High', 'Alta'); },
+  get low() { return tr('Low', 'Baixa'); },
+};
 export const isStageQuality = (value: unknown): value is StageQuality => STAGE_QUALITIES.includes(value as StageQuality);
 
 export const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));

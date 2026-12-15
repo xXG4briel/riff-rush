@@ -1,30 +1,131 @@
-import { setVolume, unlockAudio } from '../audio/engine';
+import { audioContext, blip, setVolume, unlockAudio } from '../audio/engine';
 import { DIFFICULTIES, type Difficulty } from '../chart/types';
 import { accuracy, chartHash, Duel, outcome, type Progress, type Rules, type SongRef } from '../net/duel';
 import { inviteLink, newRoomId, type Invite } from '../net/invite';
 import { connect } from '../net/room';
 import { packSong, unpackSong } from '../net/songpack';
 import { applause } from '../audio/applause';
-import { filesFromInput, loadSongs, receivedSong, type Song } from '../songs/library';
+import { filesFromDrop, filesFromInput, loadSongs, receivedSong, type Song, type SongFile } from '../songs/library';
 import { addToLibrary } from '../songs/store';
+import { difficultyName, tr } from '../i18n';
 import { button, h } from './dom';
 import type { AppContext, Screen } from './screen';
 
 const SEARCH_TIMEOUT = 25_000;
-const PRIVACY = 'Players connect directly to each other, so each one can see the other’s IP address.';
+const privacy = () =>
+  tr(
+    'Players connect directly to each other, so each one can see the other’s IP address.',
+    'Os jogadores se conectam diretamente, então cada um pode ver o endereço IP do outro.',
+  );
 
-const errorText = (error: unknown) => `Could not connect: ${error instanceof Error ? error.message : String(error)}`;
+const errorText = (error: unknown) => `${tr('Could not connect', 'Não foi possível conectar')}: ${error instanceof Error ? error.message : String(error)}`;
+const megabytes = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
-function screen(app: AppContext, duel: () => Duel | null, ...children: HTMLElement[]): Screen & { leave(): void } {
+function screen(app: AppContext, duel: () => Duel | null, ...children: (HTMLElement | null)[]): Screen & { leave(): void } {
   const leave = () => {
     duel()?.leave();
     history.replaceState(null, '', location.pathname + location.search);
     app.go.menu();
   };
   return {
-    element: h('section', { className: 'screen panel center duel' }, ...children, button('Leave', leave)),
+    element: h('section', { className: 'screen panel center duel' }, ...children, button(tr('Leave', 'Sair'), leave, 'back')),
     back: leave,
     leave,
+  };
+}
+
+/** A progress bar with a caption, for songs going back and forth. */
+function progressBar() {
+  const fill = h('div');
+  const caption = h('span');
+  const element = h('div', { className: 'duel-progress', hidden: true }, caption, h('div', { className: 'load-bar' }, fill));
+  return {
+    element,
+    show(text: string, fraction: number) {
+      element.hidden = false;
+      caption.textContent = `${text} ${Math.round(fraction * 100)}%`;
+      fill.style.width = `${fraction * 100}%`;
+    },
+    hide() {
+      element.hidden = true;
+    },
+  };
+}
+
+/**
+ * A box to add songs from this computer: buttons for files and folders, and the whole
+ * screen takes a dropped file or folder while it is open. Nothing is uploaded.
+ */
+function songDrop(app: AppContext, onAdded: (songs: Song[]) => void, title = tr('Add music', 'Adicionar música')) {
+  const status = h('p', { className: 'hint', role: 'status' });
+  const bar = progressBar();
+  let busy = false;
+  const read = async (files: Promise<SongFile[]> | SongFile[]) => {
+    if (busy) return;
+    busy = true;
+    element.classList.add('busy');
+    status.textContent = '';
+    try {
+      const { songs, errors } = await loadSongs(await files, (fraction) => bar.show(tr('Reading your music…', 'Lendo a sua música…'), fraction));
+      addToLibrary(app.songs, songs);
+      status.textContent = errors.join(' ');
+      if (songs.length > 0) onAdded(songs);
+    } catch (error) {
+      status.textContent = `${tr('Could not read those files', 'Não foi possível ler esses arquivos')}: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      busy = false;
+      element.classList.remove('busy');
+      bar.hide();
+    }
+  };
+  const files = h('input', { type: 'file', multiple: true, hidden: true });
+  files.onchange = () => files.files?.length && void read(filesFromInput(files.files));
+  const folder = h('input', { type: 'file', multiple: true, hidden: true });
+  folder.setAttribute('webkitdirectory', '');
+  folder.onchange = () => folder.files?.length && void read(filesFromInput(folder.files));
+
+  const element = h(
+    'div',
+    { className: 'drop duel-drop' },
+    h('strong', { textContent: title }),
+    h(
+      'div',
+      { className: 'buttons' },
+      button(tr('Choose MP3', 'Escolher MP3'), () => files.click()),
+      button(tr('Choose folder', 'Escolher pasta'), () => folder.click()),
+    ),
+    h('p', { className: 'hint', textContent: tr('…or drop an MP3 or a song folder anywhere on this screen.', '…ou solte um MP3 ou a pasta de uma música em qualquer lugar desta tela.') }),
+    bar.element,
+    status,
+    files,
+    folder,
+  );
+
+  // The app ignores drops during a duel; this box takes them while it is on screen.
+  const onDragOver = (event: DragEvent) => {
+    if (!element.isConnected || element.offsetParent === null) return;
+    event.preventDefault();
+    element.classList.add('over');
+  };
+  const onDragLeave = (event: DragEvent) => {
+    if (!event.relatedTarget) element.classList.remove('over');
+  };
+  const onDrop = (event: DragEvent) => {
+    element.classList.remove('over');
+    if (!element.isConnected || element.offsetParent === null || !event.dataTransfer) return;
+    event.preventDefault();
+    void read(filesFromDrop(event.dataTransfer));
+  };
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('dragleave', onDragLeave);
+  window.addEventListener('drop', onDrop);
+  return {
+    element,
+    dispose() {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    },
   };
 }
 
@@ -43,35 +144,51 @@ function findSong(app: AppContext, { difficulty, song }: Rules): Song | undefine
   return app.songs.find((s) => chartHash(s.chart.tracks[difficulty] ?? []) === song.hash);
 }
 
+/** The song picked last for a duel, kept when the screen is rebuilt after adding music. */
+let lastPick: string | null = null;
+
 /** Choose song, difficulty and password, then share the link. */
 export function duelSetupScreen(app: AppContext): Screen {
-  // Hosting needs a song: there is no built-in one.
+  const title = h('h2', { textContent: tr('Duel 1x1', 'Duelo 1x1') });
+  // Hosting needs a song: there is no built-in one. It can be added right here.
   if (app.songs.length === 0) {
-    return screen(
-      app,
-      () => null,
-      h('h2', { textContent: 'Duel 1x1' }),
-      h('p', { textContent: 'Add a song first: you pick the song and your opponent gets it from your browser.' }),
-      h('div', { className: 'buttons' }, button('Add music', () => app.go.songSelect())),
-    );
+    const drop = songDrop(app, (songs) => {
+      lastPick = songs[0]!.id;
+      app.go.duelSetup();
+    }, tr('Add a song to start', 'Adicione uma música para começar'));
+    return {
+      ...screen(
+        app,
+        () => null,
+        title,
+        h('p', { textContent: tr('You pick the song and your opponent gets it straight from your browser.', 'Você escolhe a música e o seu oponente recebe direto do seu navegador.') }),
+        drop.element,
+      ),
+      dispose: drop.dispose,
+    };
   }
-  const song = h('select', {}, ...app.songs.map((s, i) => h('option', { value: String(i), textContent: `${s.name} — ${s.artist}` })));
+
+  const song = h('select', {}, ...app.songs.map((s) => h('option', { value: s.id, textContent: `${s.name} — ${s.artist}` })));
+  if (lastPick && app.songs.some((s) => s.id === lastPick)) song.value = lastPick;
   const difficulty = h('select');
-  const chosen = () => app.songs[Number(song.value)] ?? app.songs[0]!;
-  // Only the difficulties the chosen song has.
+  const chosen = () => app.songs.find((s) => s.id === song.value) ?? app.songs[0]!;
+  // Only the difficulties the chosen song has, hardest last, Expert picked when there.
   const fillDifficulties = () => {
+    lastPick = chosen().id;
     const available = DIFFICULTIES.filter((d) => chosen().chart.tracks[d]?.length);
-    difficulty.replaceChildren(...available.map((d) => h('option', { value: d, textContent: d })));
+    const previous = difficulty.value;
+    difficulty.replaceChildren(...available.map((d) => h('option', { value: d, textContent: difficultyName(d) })));
+    if (available.includes(previous as Difficulty)) difficulty.value = previous;
   };
   song.onchange = fillDifficulties;
   fillDifficulties();
-  const password = h('input', { type: 'password', placeholder: 'empty = open room', autocomplete: 'off', maxLength: 64 });
+  const password = h('input', { type: 'password', placeholder: tr('empty = open room', 'vazio = sala aberta'), autocomplete: 'off', maxLength: 64 });
   const status = h('p', { className: 'message', role: 'status' });
   let disposed = false;
 
-  const create = button('Create room', () => {
+  const create = button(tr('Create room', 'Criar sala'), () => {
     create.disabled = true;
-    status.textContent = 'Connecting…';
+    status.textContent = tr('Connecting…', 'Conectando…');
     const invite: Invite = { room: newRoomId(), locked: password.value !== '' };
     const level = difficulty.value as Difficulty;
     const rules: Rules = { song: songRef(chosen(), level), difficulty: level, noStrum: app.settings.noStrum };
@@ -85,22 +202,38 @@ export function duelSetupScreen(app: AppContext): Screen {
         status.textContent = errorText(error);
       },
     );
-  });
+  }, 'cta');
+
+  const drop = songDrop(app, (songs) => {
+    lastPick = songs[0]!.id;
+    app.go.duelSetup();
+  }, tr('Another song?', 'Outra música?'));
+  drop.element.classList.add('compact');
 
   return {
     ...screen(
       app,
       () => null,
-      h('h2', { textContent: 'Duel 1x1' }),
-      h('p', { textContent: 'You pick the song. Both play the same difficulty; most notes hit wins.' }),
-      h('label', { className: 'row' }, h('span', { textContent: 'Song' }), song),
-      h('label', { className: 'row' }, h('span', { textContent: 'Difficulty' }), difficulty),
-      h('label', { className: 'row' }, h('span', { textContent: 'Password' }), password),
-      h('p', { className: 'hint', textContent: `Your opponent gets the song straight from your browser if they do not have it (nothing goes through a server). Only share music you have the right to share. Your no-strum setting applies to both players. ${PRIVACY}` }),
+      title,
+      h('p', { textContent: tr('You pick the song. Both play the same difficulty; most notes hit wins.', 'Você escolhe a música. Os dois jogam na mesma dificuldade; vence quem acertar mais notas.') }),
+      h('label', { className: 'row' }, h('span', { textContent: tr('Song', 'Música') }), song),
+      h('label', { className: 'row' }, h('span', { textContent: tr('Difficulty', 'Dificuldade') }), difficulty),
+      h('label', { className: 'row' }, h('span', { textContent: tr('Password', 'Senha') }), password),
       create,
       status,
+      drop.element,
+      h('p', {
+        className: 'hint',
+        textContent: `${tr(
+          'Your opponent gets the song straight from your browser if they do not have it (nothing goes through a server). Only share music you have the right to share. Your no-strum setting applies to both players.',
+          'Se o oponente não tiver a música, ele a recebe direto do seu navegador (nada passa por um servidor). Só compartilhe músicas que você tem o direito de compartilhar. A sua opção sem palhetada vale para os dois.',
+        )} ${privacy()}`,
+      }),
     ),
-    dispose: () => (disposed = true),
+    dispose: () => {
+      disposed = true;
+      drop.dispose();
+    },
   };
 }
 
@@ -110,13 +243,14 @@ export function duelJoinScreen(app: AppContext, invite: Invite): Screen {
   const status = h('p', { className: 'message', role: 'status' });
   let disposed = false;
 
-  const join = button('Join', () => {
+  const join = button(tr('Join', 'Entrar'), () => {
     if (invite.locked && !password.value) {
-      status.textContent = 'This room needs a password.';
+      status.textContent = tr('This room needs a password.', 'Esta sala precisa de senha.');
+      password.focus();
       return;
     }
     join.disabled = true;
-    status.textContent = 'Connecting…';
+    status.textContent = tr('Connecting…', 'Conectando…');
     connect(invite.room, password.value).then(
       (transport) => {
         if (disposed) return transport.leave();
@@ -127,20 +261,52 @@ export function duelJoinScreen(app: AppContext, invite: Invite): Screen {
         status.textContent = errorText(error);
       },
     );
-  });
+  }, 'cta');
+  password.onkeydown = (event) => {
+    if (event.key === 'Enter') join.click();
+  };
 
   return {
     ...screen(
       app,
       () => null,
-      h('h2', { textContent: 'Join duel' }),
-      h('label', { className: 'row', hidden: !invite.locked }, h('span', { textContent: 'Password' }), password),
-      h('p', { className: 'hint', textContent: PRIVACY }),
+      h('h2', { textContent: tr('Join duel', 'Entrar no duelo') }),
+      h('p', { textContent: tr('You were invited to a 1x1 duel.', 'Você foi convidado para um duelo 1x1.') }),
+      h('label', { className: 'row', hidden: !invite.locked }, h('span', { textContent: tr('Password', 'Senha') }), password),
       join,
       status,
+      h('p', { className: 'hint', textContent: privacy() }),
     ),
     dispose: () => (disposed = true),
   };
+}
+
+type StepState = 'done' | 'now' | 'todo';
+
+/** One line of the lobby checklist: a mark and a sentence. */
+function step() {
+  const text = h('span');
+  const element = h('li', { className: 'step' }, h('i', { ariaHidden: 'true' }), text);
+  return {
+    element,
+    set(state: StepState, label: string) {
+      element.dataset.state = state;
+      if (text.textContent !== label) text.textContent = label;
+    },
+  };
+}
+
+/** A short two-note chime, so a player looking elsewhere notices the lobby changed. */
+function chime(high = false): void {
+  try {
+    const ctx = audioContext();
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    blip(now, high ? 880 : 660, 0.12, 'triangle', 0.18);
+    blip(now + 0.12, high ? 1320 : 990, 0.18, 'triangle', 0.18);
+  } catch {
+    // No audio: the screen still shows it.
+  }
 }
 
 function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
@@ -149,26 +315,16 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
   let loaded = false;
   let disposed = false;
   const status = h('p', { className: 'message', role: 'status' });
-  const rules = h('p');
+  const rules = h('p', { className: 'duel-rules' });
   const missing = h('p', { className: 'hint' });
-  const loadStatus = h('p', { className: 'hint', role: 'status' });
-  const picker = h('input', { type: 'file', multiple: true, hidden: true });
-  picker.setAttribute('webkitdirectory', '');
-  const audioPicker = h('input', { type: 'file', multiple: true, hidden: true, accept: 'audio/*' });
-  const reading = (files: FileList | null) => {
-    if (!files?.length) return;
-    loadStatus.textContent = 'Reading…';
-    loadSongs(filesFromInput(files)).then(
-      ({ songs, errors }) => {
-        addToLibrary(app.songs, songs);
-        loadStatus.textContent = errors.join(' ');
-        if (!disposed) refresh();
-      },
-      (error: unknown) => (loadStatus.textContent = String(error)),
-    );
-  };
-  picker.onchange = () => reading(picker.files);
-  audioPicker.onchange = () => reading(audioPicker.files);
+  const transfer = progressBar();
+  const transferStatus = h('p', { className: 'hint', role: 'status' });
+
+  const opponentStep = step();
+  const songStep = step();
+  const readyStep = step();
+  const steps = h('ol', { className: 'duel-steps' }, opponentStep.element, songStep.element, readyStep.element);
+
   let receiving = false;
   /** Gives up when the host goes quiet, so the button does not stay stuck. */
   let watchdog = 0;
@@ -177,49 +333,69 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
     watchdog = window.setTimeout(() => {
       if (!receiving || disposed) return;
       receiving = false;
-      loadStatus.textContent = 'The host did not send the song. Try again.';
+      transfer.hide();
+      transferStatus.textContent = tr('The host did not send the song. Try again.', 'O anfitrião não enviou a música. Tente de novo.');
       refresh();
     }, 20_000);
   };
   let sending = false;
-  const fetchButton = button('Get song from host', () => {
+  const fetchButton = button(tr('Get song from host', 'Receber música do anfitrião'), () => {
     receiving = true;
     fetchButton.disabled = true;
-    loadStatus.textContent = 'Asking the host…';
+    transferStatus.textContent = '';
+    transfer.show(tr('Asking the host…', 'Pedindo ao anfitrião…'), 0);
     duel.request();
     watch();
     refresh();
-  });
-  const loadButtons = h(
-    'div',
-    { className: 'buttons', hidden: true },
-    button('Choose MP3', () => audioPicker.click()),
-    button('Choose folder', () => picker.click()),
-    picker,
-    audioPicker,
-  );
+  }, 'cta');
+  const drop = songDrop(app, () => !disposed && refresh(), tr('Or load it from your computer', 'Ou carregue do seu computador'));
+  const getSong = h('div', { className: 'duel-get', hidden: true }, missing, fetchButton, drop.element);
+
   const linkBox = h('input', { type: 'text', readOnly: true, value: link, className: 'link' });
-  const copy = button('Copy link', () => {
+  linkBox.onfocus = () => linkBox.select();
+  const copy = button(tr('Copy link', 'Copiar link'), () => {
     linkBox.select();
     navigator.clipboard.writeText(link).then(
-      () => (copy.textContent = 'Copied!'),
-      () => (copy.textContent = 'Press Ctrl+C'),
+      () => (copy.textContent = tr('Copied!', 'Copiado!')),
+      () => (copy.textContent = tr('Press Ctrl+C', 'Aperte Ctrl+C')),
     );
   });
+  const shareData = { title: 'RIFF RUSH', text: tr('Duel me on RIFF RUSH!', 'Duele comigo no RIFF RUSH!'), url: link };
+  const share = typeof navigator.share === 'function' && navigator.canShare?.(shareData) ? button(tr('Share', 'Compartilhar'), () => void navigator.share(shareData).catch(() => {})) : null;
+  const invite = link
+    ? h(
+        'div',
+        { className: 'duel-invite' },
+        h('p', { textContent: tr('Send this link to your opponent:', 'Envie este link para o seu oponente:') }),
+        linkBox,
+        h('div', { className: 'buttons' }, copy, share),
+      )
+    : null;
 
-  const ready = button('Ready', () => {
+  // The big button of the lobby: purple and white, pulsing once it can be pressed.
+  const ready = button(tr('Ready', 'Pronto'), () => {
     // Inside the click: browsers only allow audio to start from a user gesture.
     void unlockAudio().then(() => {
       setVolume(app.settings.volume);
       duel.ready();
     });
-  });
+  }, 'ready-button');
+  const alertBox = h('div', { className: 'duel-alert', role: 'alert', hidden: true });
 
   let timedOut = false;
   const timeout = window.setTimeout(() => {
     timedOut = true;
     refresh();
   }, SEARCH_TIMEOUT);
+
+  // In another tab the title blinks a dot when something needs the player.
+  const baseTitle = document.title;
+  const attention = (on: boolean) => {
+    const title = on && document.hidden ? `● ${baseTitle}` : baseTitle;
+    if (document.title !== title) document.title = title;
+  };
+  const onVisibility = () => attention(false);
+  document.addEventListener('visibilitychange', onVisibility);
 
   /** Finds the song among the player's own and starts decoding its audio. */
   function resolveSong(): void {
@@ -232,44 +408,104 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
         loaded = true;
         if (!disposed) refresh();
       },
-      (error: unknown) => (status.textContent = `Could not load the song: ${String(error)}`),
+      (error: unknown) => (status.textContent = `${tr('Could not load the song', 'Não foi possível carregar a música')}: ${String(error)}`),
     );
   }
+
+  let hadOpponent = false;
+  let opponentWasReady = false;
+  let wasReady = false;
 
   function refresh(): void {
     resolveSong();
     const pick = duel.rules?.song;
-    rules.textContent = pick && duel.rules ? `${pick.name} — ${pick.artist} · ${duel.rules.difficulty}${duel.rules.noStrum ? ' · no-strum' : ''}` : '';
+    rules.textContent =
+      pick && duel.rules
+        ? `${pick.name} — ${pick.artist} · ${difficultyName(duel.rules.difficulty)}${duel.rules.noStrum ? ` · ${tr('no-strum', 'sem palhetada')}` : ''}`
+        : '';
     // Same title but other notes: a different version, which would not be a fair duel.
     const otherVersion = !!pick && app.songs.some((s) => s.name === pick.name);
     const lacking = !!duel.rules && !song;
-    loadButtons.hidden = !lacking;
-    missing.hidden = !lacking;
+    getSong.hidden = !lacking;
     const hostSends = lacking && !duel.host && duel.rules?.song.size !== undefined;
     fetchButton.hidden = !hostSends;
     fetchButton.disabled = receiving || !duel.opponent;
-    if (hostSends) fetchButton.textContent = `Get song from host (${(duel.rules!.song.size! / 1024 ** 2).toFixed(1)} MB)`;
+    if (hostSends) fetchButton.textContent = `${tr('Get song from host', 'Receber música do anfitrião')} (${megabytes(duel.rules!.song.size!)})`;
     missing.textContent = lacking
       ? otherVersion
-        ? 'You have a different version of this song (other chart). Load the host’s exact files so both play the same notes.'
+        ? tr(
+            'You have a different version of this song (other chart). Load the host’s exact files so both play the same notes.',
+            'Você tem outra versão desta música (outro chart). Carregue os arquivos exatos do anfitrião para os dois jogarem as mesmas notas.',
+          )
         : hostSends
-          ? 'You do not have this song. The host can send it to you directly, or you can load it from your computer.'
-          : 'You do not have this song. Load it from your computer (nothing is uploaded) or ask the host for a song you both have.'
+          ? tr('You do not have this song yet. The host can send it to you directly:', 'Você ainda não tem esta música. O anfitrião pode enviá-la direto para você:')
+          : tr(
+              'You do not have this song. Load it from your computer (nothing is uploaded) or ask the host for a song you both have.',
+              'Você não tem esta música. Carregue do seu computador (nada é enviado) ou peça ao anfitrião uma música que os dois tenham.',
+            )
       : '';
-    ready.disabled = !loaded || !duel.opponent || duel.selfReady;
-    if (duel.full) status.textContent = 'This room already has two players.';
-    else if (lacking && receiving) status.textContent = 'Downloading the song from the host…';
-    else if (lacking && duel.opponent) status.textContent = 'Waiting for you to get the song…';
-    else if (!loaded && duel.opponent) status.textContent = 'Preparing the song…';
-    else if (!duel.opponent) {
-      if (duel.host) status.textContent = duel.abandoned ? 'Opponent left. Waiting for another…' : 'Waiting for your opponent…';
-      else if (duel.abandoned) status.textContent = 'The host left the room.';
-      else
-        status.textContent = timedOut
-          ? 'Host not found. Check the password and that the host is still waiting. Some networks block direct connections.'
-          : 'Looking for the host…';
-    } else if (duel.selfReady) status.textContent = duel.opponentReady ? 'Starting…' : 'Waiting for the opponent to be ready…';
-    else status.textContent = duel.opponentReady ? 'Opponent is ready!' : 'Opponent connected. Press Ready.';
+    // Only the song to receive: picking files is a second choice under it.
+    drop.element.classList.toggle('compact', hostSends);
+
+    const canReady = loaded && !!duel.opponent && !duel.selfReady;
+    ready.disabled = !canReady;
+    ready.classList.toggle('pulse', canReady);
+    ready.classList.toggle('done', duel.selfReady);
+    ready.textContent = duel.selfReady ? tr('✓ Ready', '✓ Pronto') : tr('Ready', 'Pronto');
+
+    // The checklist: opponent, song, then both ready.
+    opponentStep.set(
+      duel.opponent ? 'done' : 'now',
+      duel.opponent
+        ? tr('Opponent connected', 'Oponente conectado')
+        : duel.host
+          ? tr('Waiting for your opponent to open the link…', 'Esperando o oponente abrir o link…')
+          : tr('Looking for the host…', 'Procurando o anfitrião…'),
+    );
+    songStep.set(
+      loaded ? 'done' : duel.rules ? 'now' : 'todo',
+      loaded
+        ? tr('Song ready', 'Música pronta')
+        : lacking
+          ? receiving
+            ? tr('Downloading the song…', 'Baixando a música…')
+            : tr('Get the song (below)', 'Pegue a música (abaixo)')
+          : tr('Preparing the song…', 'Preparando a música…'),
+    );
+    readyStep.set(
+      duel.selfReady && duel.opponentReady ? 'done' : loaded && duel.opponent ? 'now' : 'todo',
+      duel.selfReady
+        ? duel.opponentReady
+          ? tr('Both ready: starting!', 'Os dois prontos: começando!')
+          : tr('You are ready. Waiting for the opponent…', 'Você está pronto. Esperando o oponente…')
+        : duel.opponentReady
+          ? tr('Opponent is ready. Your turn!', 'O oponente está pronto. Sua vez!')
+          : tr('Both press READY', 'Os dois apertam PRONTO'),
+    );
+
+    // Problems only: the checklist tells the rest.
+    let problem = '';
+    if (duel.full) problem = tr('This room already has two players.', 'Esta sala já tem dois jogadores.');
+    else if (!duel.opponent && duel.abandoned)
+      problem = duel.host ? tr('Opponent left. Waiting for another…', 'O oponente saiu. Esperando outro…') : tr('The host left the room.', 'O anfitrião saiu da sala.');
+    else if (!duel.opponent && !duel.host && timedOut)
+      problem = tr(
+        'Host not found. Check the password and that the host is still waiting. Some networks block direct connections.',
+        'Anfitrião não encontrado. Confira a senha e se o anfitrião ainda está esperando. Algumas redes bloqueiam conexões diretas.',
+      );
+    status.textContent = problem;
+
+    // A loud nudge when everything waits on this player.
+    const yourTurn = canReady && duel.opponentReady;
+    alertBox.hidden = !yourTurn;
+    alertBox.textContent = yourTurn ? tr('Your opponent is ready! Press READY to start.', 'Seu oponente está pronto! Aperte PRONTO para começar.') : '';
+    if (duel.opponent && !hadOpponent) chime();
+    if (duel.opponentReady && !opponentWasReady) chime(true);
+    if (canReady && !wasReady) ready.focus({ preventScroll: true });
+    hadOpponent = !!duel.opponent;
+    opponentWasReady = duel.opponentReady;
+    wasReady = canReady;
+    attention(canReady);
   }
 
   duel.onChange = refresh;
@@ -279,29 +515,38 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
   duel.onWant = () => {
     if (!song?.audioFile || !duel.rules || sending) return;
     sending = true;
-    loadStatus.textContent = 'Sending the song to your opponent… 0%';
+    const label = tr('Sending the song to your opponent…', 'Enviando a música para o oponente…');
+    transferStatus.textContent = '';
+    transfer.show(label, 0);
     const file = packSong({ name: song.name, artist: song.artist, chart: song.chart }, song.audioFile);
     duel
-      .offer(file, (fraction) => (loadStatus.textContent = `Sending the song to your opponent… ${Math.round(fraction * 100)}%`))
+      .offer(file, (fraction) => transfer.show(label, fraction))
       .then(
-        () => (loadStatus.textContent = 'Song sent.'),
-        () => (loadStatus.textContent = 'Could not send the song.'),
+        () => (transferStatus.textContent = tr('Song sent.', 'Música enviada.')),
+        () => (transferStatus.textContent = tr('Could not send the song.', 'Não foi possível enviar a música.')),
       )
-      .finally(() => (sending = false));
+      .finally(() => {
+        sending = false;
+        transfer.hide();
+      });
   };
 
   // Guest: the song arrived. It is only used if its notes are exactly the ones the host chose.
   duel.onSongProgress = (fraction) => {
-    loadStatus.textContent = `Downloading… ${Math.round(fraction * 100)}%`;
+    transfer.show(tr('Downloading…', 'Baixando…'), fraction);
     watch();
   };
   duel.onSong = (bytes) => {
     receiving = false;
     window.clearTimeout(watchdog);
+    transfer.hide();
     const rules = duel.rules;
     const packed = unpackSong(bytes);
     if (!rules || !packed || chartHash(packed.chart.tracks[rules.difficulty] ?? []) !== rules.song.hash) {
-      loadStatus.textContent = 'The song received was invalid. Try again or load it from your computer.';
+      transferStatus.textContent = tr(
+        'The song received was invalid. Try again or load it from your computer.',
+        'A música recebida era inválida. Tente de novo ou carregue do seu computador.',
+      );
       return refresh();
     }
     const id = `duel:${rules.song.hash}`;
@@ -309,7 +554,7 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
     const index = app.songs.findIndex((s) => s.id === id);
     if (index >= 0) app.songs[index] = received;
     else app.songs.push(received);
-    loadStatus.textContent = '';
+    transferStatus.textContent = '';
     refresh();
   };
   refresh();
@@ -318,20 +563,24 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
     ...screen(
       app,
       () => duel,
-      h('h2', { textContent: duel.host ? 'Your room' : 'Duel lobby' }),
-      ...(link ? [h('p', { textContent: 'Send this link to your opponent:' }), linkBox, copy] : []),
+      h('h2', { textContent: duel.host ? tr('Your room', 'Sua sala') : tr('Duel lobby', 'Sala do duelo') }),
       rules,
-      missing,
-      fetchButton,
-      loadButtons,
-      loadStatus,
-      status,
+      invite,
+      steps,
+      alertBox,
       ready,
+      getSong,
+      transfer.element,
+      transferStatus,
+      status,
     ),
     dispose() {
       disposed = true;
+      drop.dispose();
       window.clearTimeout(timeout);
       window.clearTimeout(watchdog);
+      document.removeEventListener('visibilitychange', onVisibility);
+      document.title = baseTitle;
     },
   };
 }
@@ -342,7 +591,7 @@ export function duelResultScreen(app: AppContext, duel: Duel, self: Progress): S
   const table = h('div', { className: 'stats' });
   const row = (label: string, mine: string, theirs: string) =>
     h('div', { className: 'row' }, h('strong', { textContent: mine }), h('span', { textContent: label }), h('strong', { textContent: theirs }));
-  const failed = (p: Progress) => (p.failed ? 'failed' : p.done ? 'finished' : 'playing');
+  const failed = (p: Progress) => (p.failed ? tr('failed', 'falhou') : p.done ? tr('finished', 'terminou') : tr('playing', 'jogando'));
 
   let cheered = false;
 
@@ -355,25 +604,25 @@ export function duelResultScreen(app: AppContext, duel: Duel, self: Progress): S
       applause();
     }
     title.textContent = !over
-      ? 'Opponent still playing…'
+      ? tr('Opponent still playing…', 'O oponente ainda está jogando…')
       : !other.done
-        ? 'Opponent left'
+        ? tr('Opponent left', 'O oponente saiu')
         : result === 'win'
-          ? 'You win!'
+          ? tr('You win!', 'Você venceu!')
           : result === 'lose'
-            ? 'You lose'
-            : 'Draw';
+            ? tr('You lose', 'Você perdeu')
+            : tr('Draw', 'Empate');
     title.className = other.done && result === 'lose' ? 'failed' : '';
     table.replaceChildren(
-      row('', 'YOU', 'THEM'),
-      row('Notes hit', String(self.hits), String(other.hits)),
-      row('Accuracy', `${accuracy(self).toFixed(1)}%`, `${accuracy(other).toFixed(1)}%`),
-      row('Score', String(self.score), String(other.score)),
-      row('Perfect', String(self.perfect), String(other.perfect)),
-      row('Good', String(self.good), String(other.good)),
-      row('Miss', String(self.missed), String(other.missed)),
-      row('Overstrums', String(self.overstrums), String(other.overstrums)),
-      row('Best combo', String(self.maxCombo), String(other.maxCombo)),
+      row('', tr('YOU', 'VOCÊ'), tr('THEM', 'OPONENTE')),
+      row(tr('Notes hit', 'Notas acertadas'), String(self.hits), String(other.hits)),
+      row(tr('Accuracy', 'Precisão'), `${accuracy(self).toFixed(1)}%`, `${accuracy(other).toFixed(1)}%`),
+      row(tr('Score', 'Pontos'), String(self.score), String(other.score)),
+      row(tr('Perfect', 'Perfeito'), String(self.perfect), String(other.perfect)),
+      row(tr('Good', 'Bom'), String(self.good), String(other.good)),
+      row(tr('Miss', 'Erro'), String(self.missed), String(other.missed)),
+      row(tr('Overstrums', 'Palhetadas erradas'), String(self.overstrums), String(other.overstrums)),
+      row(tr('Best combo', 'Melhor sequência'), String(self.maxCombo), String(other.maxCombo)),
       row('Status', failed(self), failed(other)),
     );
   }

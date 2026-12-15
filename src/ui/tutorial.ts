@@ -6,6 +6,7 @@ import { describeKey, describeKeys, FRET_ACTIONS } from '../input/mapping';
 import { h } from './dom';
 import { isTouchDevice } from './touchpad';
 import type { AppContext } from './screen';
+import { tr } from '../i18n';
 
 const KEY = 'riff-rush:tutorial-done';
 /** How long the how-to-play tip stays up once a song starts, in milliseconds. */
@@ -35,8 +36,6 @@ function markDone(): void {
 
 const visible = (element: HTMLElement | null | undefined): element is HTMLElement => !!element && element.getClientRects().length > 0;
 
-const byText = (root: ParentNode, selector: string, text: string) =>
-  [...root.querySelectorAll<HTMLElement>(selector)].find((b) => b.textContent?.trim().toLowerCase() === text.toLowerCase());
 
 export class Tutorial {
   private active = false;
@@ -46,6 +45,7 @@ export class Tutorial {
   private readonly ring = h('div', { className: 'tutor-ring' });
   private readonly arrow = h('div', { className: 'tutor-arrow', textContent: '▼' });
   private readonly text = h('p');
+  private readonly skip = h('button', { type: 'button', className: 'subtle', onclick: () => this.finish() });
   private readonly bubble = h(
     'div',
     { className: 'tutor-bubble', role: 'status' },
@@ -55,8 +55,7 @@ export class Tutorial {
   private readonly root = h('div', { className: 'tutor', hidden: true }, this.ring, this.arrow, this.bubble);
 
   constructor(private readonly app: AppContext) {
-    const skip = h('button', { type: 'button', className: 'subtle', textContent: 'Pular tutorial', onclick: () => this.finish() });
-    this.bubble.append(skip);
+    this.bubble.append(this.skip);
     document.body.append(this.root);
   }
 
@@ -82,6 +81,8 @@ export class Tutorial {
     }
     this.root.hidden = false;
     this.text.textContent = step.text;
+    // The language can change on the menu while the tutorial runs.
+    this.skip.textContent = tr('Skip tutorial', 'Pular tutorial');
     this.place(step.target);
   }
 
@@ -101,9 +102,17 @@ export class Tutorial {
       }
       if (visible(game.querySelector<HTMLElement>('.pause'))) return null;
       const keys = this.app.settings.keyboard;
-      const strum = this.app.settings.noStrum ? '' : touch ? ' e toque em STRUM' : ` e palhete com ${describeKeys([...keys.strumDown, ...keys.strumUp])}`;
-      const frets = touch ? 'toque no botão da mesma cor' : `aperte a tecla da mesma cor (${FRET_ACTIONS.map((a) => describeKey(keys[a][0]!)).join(' ')})`;
-      return { target: null, text: `As notas descem pelo braço da guitarra. Quando uma chegar na linha lá embaixo, ${frets}${strum}. Segure as notas longas até o rastro acabar. Esc pausa.` };
+      const strumKeys = describeKeys([...keys.strumDown, ...keys.strumUp]);
+      const strum = this.app.settings.noStrum ? '' : touch ? tr(' and tap STRUM', ' e toque em STRUM') : tr(` and strum with ${strumKeys}`, ` e palhete com ${strumKeys}`);
+      const fretKeys = FRET_ACTIONS.map((a) => describeKey(keys[a][0]!)).join(' ');
+      const frets = touch ? tr('tap the button of the same colour', 'toque no botão da mesma cor') : tr(`press the key of the same colour (${fretKeys})`, `aperte a tecla da mesma cor (${fretKeys})`);
+      return {
+        target: null,
+        text: tr(
+          `Notes come down the guitar neck. When one reaches the line at the bottom, ${frets}${strum}. Hold long notes until their trail ends. Esc pauses.`,
+          `As notas descem pelo braço da guitarra. Quando uma chegar na linha lá embaixo, ${frets}${strum}. Segure as notas longas até o rastro acabar. Esc pausa.`,
+        ),
+      };
     }
     // Back from a song before the tip ran out: that counts as done.
     if (this.gameSince !== null) {
@@ -112,28 +121,41 @@ export class Tutorial {
     }
 
     if (ui.querySelector('.menu')) {
-      return { target: byText(ui, '.menu-buttons button', 'Play') ?? null, text: 'Bem-vindo ao RIFF RUSH! Clique em PLAY para escolher uma música.' };
+      return {
+        target: ui.querySelector<HTMLElement>('.menu-buttons .play'),
+        text: tr('Welcome to RIFF RUSH! Click PLAY to pick a song.', 'Bem-vindo ao RIFF RUSH! Clique em JOGAR para escolher uma música.'),
+      };
     }
 
     const select = ui.querySelector<HTMLElement>('.song-select');
     if (select) {
       const loading = select.querySelector<HTMLElement>('.loading');
-      if (loading && !loading.hidden) return { target: loading, text: 'Lendo a sua música e criando as notas… leva alguns segundos.' };
+      if (loading && !loading.hidden) return { target: loading, text: tr('Reading your music and building the notes… it takes a few seconds.', 'Lendo a sua música e criando as notas… leva alguns segundos.') };
       if (this.app.songs.length <= this.songsAtStart) {
-        const choose = byText(select, '.drop button', 'Choose files');
-        const where = touch ? 'aparelho' : 'computador';
-        const drag = touch ? '' : ' (ou arraste o arquivo para esta página)';
-        return { target: choose ?? null, text: `Clique em CHOOSE FILES e escolha um MP3 do seu ${where}${drag}. As notas são criadas automaticamente, e nada sai do seu ${where}.` };
+        const choose = select.querySelector<HTMLElement>('.drop .choose-files');
+        const text = touch
+          ? tr(
+              'Tap CHOOSE FILES and pick an MP3 from your device. The notes are made automatically, and nothing leaves your device.',
+              'Toque em ESCOLHER ARQUIVOS e escolha um MP3 do seu aparelho. As notas são criadas automaticamente, e nada sai do seu aparelho.',
+            )
+          : tr(
+              'Click CHOOSE FILES and pick an MP3 from your computer (or drag the file onto this page). The notes are made automatically, and nothing leaves your computer.',
+              'Clique em ESCOLHER ARQUIVOS e escolha um MP3 do seu computador (ou arraste o arquivo para esta página). As notas são criadas automaticamente, e nada sai do seu computador.',
+            );
+        return { target: choose, text };
       }
       const level = select.querySelector<HTMLButtonElement>('.detail .level:not(:disabled)');
-      if (visible(level)) return { target: level, text: `Sua música está pronta! Escolha uma dificuldade para começar. ${level.textContent?.startsWith('Easy') ? 'EASY (fácil) é ótimo para a primeira vez.' : ''}`.trim() };
+      if (visible(level)) {
+        const easy = level.dataset.difficulty === 'Easy' ? tr(' EASY is great for a first time.', ' FÁCIL é ótimo para a primeira vez.') : '';
+        return { target: level, text: tr('Your song is ready! Pick a difficulty to start.', 'Sua música está pronta! Escolha uma dificuldade para começar.') + easy };
+      }
       const row = select.querySelector<HTMLElement>('.song-row[aria-pressed="true"]') ?? select.querySelector<HTMLElement>('.song-row');
-      return { target: visible(row) ? row : null, text: 'Clique na sua música para abri-la.' };
+      return { target: visible(row) ? row : null, text: tr('Click your song to open it.', 'Clique na sua música para abri-la.') };
     }
 
     // Settings, calibration and the like: lead the way back.
-    const back = byText(ui, 'button', 'Back');
-    return { target: visible(back) ? back : null, text: 'Volte ao menu (BACK) para continuar o tutorial.' };
+    const back = ui.querySelector<HTMLElement>('button.back');
+    return { target: visible(back) ? back : null, text: tr('Go back to the menu (BACK) to continue the tutorial.', 'Volte ao menu (VOLTAR) para continuar o tutorial.') };
   }
 
   /** Rings the target and puts the bubble beside it (right, left, above, then below), with the arrow between. */

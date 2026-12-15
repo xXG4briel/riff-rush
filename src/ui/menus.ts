@@ -10,6 +10,7 @@ import { NECK_STYLE_NAMES, NECK_STYLES, NOTE_STYLE_NAMES, NOTE_STYLES, POWER_EFF
 import { BACKDROP_NAMES, BACKDROPS, STAGE_QUALITIES, STAGE_QUALITY_NAMES } from '../stage/types';
 import { button, h } from './dom';
 import { isTouchDevice } from './touchpad';
+import { difficultyName, language, LANGUAGE_NAMES, LANGUAGES, tr } from '../i18n';
 import type { AppContext, Screen } from './screen';
 
 export function menuScreen(app: AppContext): Screen {
@@ -19,27 +20,46 @@ export function menuScreen(app: AppContext): Screen {
       { className: 'screen menu' },
       h('img', { className: 'guitar', src: `${import.meta.env.BASE_URL}guitar.svg`, alt: '', width: 72, height: 72 }),
       h('h1', { className: 'logo', textContent: 'RIFF RUSH' }),
-      h('p', { className: 'tagline', textContent: 'a five-fret rhythm game' }),
+      h('p', { className: 'tagline', textContent: tr('a five-fret rhythm game', 'um jogo de ritmo de cinco trastes') }),
       h(
         'div',
         { className: 'menu-buttons' },
-        button('Play', () => app.go.songSelect(undefined, false)),
-        button('Practice', () => app.go.songSelect(undefined, true)),
-        button('Duel 1x1', () => app.go.duelSetup()),
-        button('Settings', () => app.go.settings()),
-        button('Calibration', () => app.go.calibration()),
-        button('Controller', () => app.go.controller()),
+        button(tr('Play', 'Jogar'), () => app.go.songSelect(undefined, false), 'play'),
+        button(tr('Practice', 'Treino'), () => app.go.songSelect(undefined, true)),
+        button(tr('Duel 1x1', 'Duelo 1x1'), () => app.go.duelSetup()),
+        button(tr('Settings', 'Configurações'), () => app.go.settings()),
+        button(tr('Calibration', 'Calibração'), () => app.go.calibration()),
+        button(tr('Controller', 'Controle'), () => app.go.controller()),
         button('Tutorial', () => app.startTutorial()),
-        ...(isTouchDevice() && document.fullscreenEnabled ? [button('Fullscreen', () => void goLandscape())] : []),
+        ...(isTouchDevice() && document.fullscreenEnabled ? [button(tr('Fullscreen', 'Tela cheia'), () => void goLandscape())] : []),
       ),
+      languagePicker(app),
       h('p', { className: 'hint keys', textContent: keyHint(app.settings.keyboard) }),
       h(
         'p',
         { className: 'hint' },
-        h('a', { href: 'https://github.com/xXG4briel/riff-rush', target: '_blank', rel: 'noopener noreferrer', textContent: 'Open source (MIT) · github.com/xXG4briel/riff-rush' }),
+        h('a', { href: 'https://github.com/xXG4briel/riff-rush', target: '_blank', rel: 'noopener noreferrer', textContent: tr('Open source (MIT)', 'Código aberto (MIT)') + ' · github.com/xXG4briel/riff-rush' }),
       ),
     ),
   };
+}
+
+/** English or Brazilian Portuguese, kept for next time. */
+function languagePicker(app: AppContext): HTMLElement {
+  const group = h(
+    'div',
+    { className: 'choices language', role: 'group' },
+    ...LANGUAGES.map((option) => {
+      const element = button(LANGUAGE_NAMES[option], () => {
+        if (option !== language()) app.setLanguage(option);
+      }, 'choice');
+      element.lang = option;
+      element.setAttribute('aria-pressed', String(option === language()));
+      return element;
+    }),
+  );
+  group.setAttribute('aria-label', tr('Language', 'Idioma'));
+  return group;
 }
 
 /** Fullscreen hides the browser bars; on Android it also lets us lock the screen on its side. */
@@ -70,30 +90,31 @@ export async function addSongs(app: AppContext, files: Promise<SongFile[]> | Son
     uploading = false;
     addToLibrary(app.songs, songs);
     if (songs[0]) selectedId = songs[0].id;
-    const added = songs.length > 0 ? [`Loaded ${songs.length} song(s). They stay in this browser for next time.`] : [];
+    const added = songs.length > 0 ? [tr(`Loaded ${songs.length} song(s). They stay in this browser for next time.`, `${songs.length} música(s) carregada(s). Elas ficam neste navegador para a próxima vez.`)] : [];
     app.go.songSelect([...added, ...errors].join(' '));
   } catch (error) {
     uploading = false;
-    app.go.songSelect(`Could not read those files: ${error instanceof Error ? error.message : String(error)}`);
+    app.go.songSelect(`${tr('Could not read those files', 'Não foi possível ler esses arquivos')}: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 /** Easiest first, the way the buttons are read top to bottom. */
 const LEVELS = [...DIFFICULTIES].reverse();
 /** One letter per difficulty in the list; X for Expert, so it does not read as Easy. */
-const SHORT: Record<Difficulty, string> = { Easy: 'E', Medium: 'M', Hard: 'H', Expert: 'X' };
+const short = (difficulty: Difficulty): string => (difficulty === 'Expert' ? 'X' : difficultyName(difficulty)[0]!);
 
 /** Library on one side, the picked song and its difficulties on the other. Phones upright show one side at a time. */
 export function songSelectScreen(app: AppContext, message = '', practice?: boolean): Screen {
   if (practice !== undefined) practiceMode = practice;
   const touch = isTouchDevice();
   const loadFill = h('div');
-  const loadText = h('span', { textContent: 'Reading your music… 0%' });
+  const reading = tr('Reading your music…', 'Lendo a sua música…');
+  const loadText = h('span', { textContent: `${reading} 0%` });
   const loading = h('div', { className: 'loading', hidden: !uploading }, loadText, h('div', { className: 'load-bar' }, loadFill));
   const report = (fraction: number) => {
     const percent = Math.round(fraction * 100);
     loadFill.style.width = `${percent}%`;
-    loadText.textContent = `Reading your music… ${percent}%`;
+    loadText.textContent = `${reading} ${percent}%`;
   };
   reportUpload = report;
 
@@ -110,13 +131,19 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
   const addMusic = h(
     'div',
     { className: 'drop' },
-    h('strong', { textContent: 'Add music' }),
-    h('div', { className: 'buttons' }, button('Choose files', () => filePicker.click()), ...(touch ? [] : [button('Choose folder', () => folderPicker.click())])),
+    h('strong', { textContent: tr('Add music', 'Adicionar música') }),
+    h('div', { className: 'buttons' }, button(tr('Choose files', 'Escolher arquivos'), () => filePicker.click(), 'choose-files'), ...(touch ? [] : [button(tr('Choose folder', 'Escolher pasta'), () => folderPicker.click())])),
     h('p', {
       className: 'hint',
       textContent: touch
-        ? 'An MP3/OGG gets an automatic chart. For a chart, pick song.ogg + notes.chart (+ song.ini) together. Files stay on your device.'
-        : 'Or drag an MP3 or a song folder onto this page. An MP3/OGG gets an automatic chart; folders need song.ogg / song.mp3 + notes.chart. Files stay on your computer.',
+        ? tr(
+            'An MP3/OGG gets an automatic chart. For a chart, pick song.ogg + notes.chart (+ song.ini) together. Files stay on your device.',
+            'Um MP3/OGG ganha notas automáticas. Para usar um chart, escolha song.ogg + notes.chart (+ song.ini) juntos. Os arquivos ficam no seu aparelho.',
+          )
+        : tr(
+            'Or drag an MP3 or a song folder onto this page. An MP3/OGG gets an automatic chart; folders need song.ogg / song.mp3 + notes.chart. Files stay on your computer.',
+            'Ou arraste um MP3 ou a pasta de uma música para esta página. Um MP3/OGG ganha notas automáticas; pastas precisam de song.ogg / song.mp3 + notes.chart. Os arquivos ficam no seu computador.',
+          ),
     }),
     filePicker,
     folderPicker,
@@ -131,24 +158,24 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
   function renderList(): void {
     list.replaceChildren(
       ...app.songs.map((song) => {
-        const levels = LEVELS.filter((d) => song.chart.tracks[d]?.length).map((d) => SHORT[d]).join(' ');
+        const levels = LEVELS.filter((d) => song.chart.tracks[d]?.length).map(short).join(' ');
         const row = button('', () => select(song.id), 'song-row');
         row.setAttribute('aria-pressed', String(song.id === selectedId));
-        row.replaceChildren(h('strong', { textContent: song.name }), h('span', { textContent: song.artist }), h('span', { className: 'levels', textContent: levels, title: 'Difficulties: E Easy · M Medium · H Hard · X Expert' }));
+        row.replaceChildren(h('strong', { textContent: song.name }), h('span', { textContent: song.artist }), h('span', { className: 'levels', textContent: levels, title: `${tr('Difficulties', 'Dificuldades')}: ${LEVELS.map((d) => `${short(d)} ${difficultyName(d)}`).join(' · ')}` }));
         return h('li', {}, row);
       }),
     );
-    if (app.songs.length === 0) list.replaceChildren(h('li', { className: 'empty', textContent: 'No songs yet. Add an MP3 to start playing.' }));
+    if (app.songs.length === 0) list.replaceChildren(h('li', { className: 'empty', textContent: tr('No songs yet. Add an MP3 to start playing.', 'Nenhuma música ainda. Adicione um MP3 para começar a jogar.') }));
   }
 
   function renderDetail(): void {
     const song = selected();
     if (!song) {
       detail.replaceChildren(
-        h('h3', { textContent: 'How it works' }),
-        h('p', { textContent: 'Add any MP3 or OGG from your device: RIFF RUSH listens to it and builds the notes for you.' }),
-        h('p', { textContent: 'Have charts in Clone Hero format? Add the folder (song.ogg + notes.chart) for hand-made notes.' }),
-        h('p', { className: 'hint', textContent: 'Your songs are kept in this browser, so next time they are already here.' }),
+        h('h3', { textContent: tr('How it works', 'Como funciona') }),
+        h('p', { textContent: tr('Add any MP3 or OGG from your device: RIFF RUSH listens to it and builds the notes for you.', 'Adicione qualquer MP3 ou OGG do seu aparelho: o RIFF RUSH escuta a música e cria as notas para você.') }),
+        h('p', { textContent: tr('Have charts in Clone Hero format? Add the folder (song.ogg + notes.chart) for hand-made notes.', 'Tem charts no formato Clone Hero? Adicione a pasta (song.ogg + notes.chart) para usar notas feitas à mão.') }),
+        h('p', { className: 'hint', textContent: tr('Your songs are kept in this browser, so next time they are already here.', 'Suas músicas ficam guardadas neste navegador, então na próxima vez elas já estarão aqui.') }),
       );
       return;
     }
@@ -162,10 +189,11 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
       });
     };
     let confirming = false;
-    const remove = button('Remove from library', () => {
+    const removeLabel = tr('Remove from library', 'Remover da biblioteca');
+    const remove = button(removeLabel, () => {
       if (!confirming) {
         confirming = true;
-        remove.textContent = 'Tap again to remove';
+        remove.textContent = tr('Tap again to remove', 'Toque de novo para remover');
         return;
       }
       const index = app.songs.indexOf(song);
@@ -177,10 +205,10 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
     }, 'subtle');
     remove.onblur = () => {
       confirming = false;
-      remove.textContent = 'Remove from library';
+      remove.textContent = removeLabel;
     };
     detail.replaceChildren(
-      button('‹ Songs', () => showList(), 'to-list'),
+      button(tr('‹ Songs', '‹ Músicas'), () => showList(), 'to-list'),
       h('h3', { textContent: song.name }),
       h('p', { className: 'artist', textContent: song.artist }),
       ...(practiceControls ? [practiceControls.element] : []),
@@ -190,12 +218,13 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
         ...LEVELS.map((difficulty) => {
           const pick = button('', start(difficulty), 'level');
           const count = h('small');
-          pick.replaceChildren(h('span', { textContent: difficulty }), count);
+          pick.dataset.difficulty = difficulty;
+          pick.replaceChildren(h('span', { textContent: difficultyName(difficulty) }), count);
           const refresh = () => {
             const notes = song.chart.tracks[difficulty] ?? [];
             const range = practiceControls?.range();
             const inRange = range ? notes.filter((n) => n.time >= range.start && n.time < range.end).length : notes.length;
-            count.textContent = inRange ? `${inRange} notes` : '—';
+            count.textContent = inRange ? `${inRange} ${tr('notes', 'notas')}` : '—';
             pick.disabled = inRange === 0;
           };
           refresh();
@@ -226,11 +255,11 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
 
   render();
   root.append(
-    h('h2', { textContent: practiceMode ? 'Practice' : 'Select a song' }),
+    h('h2', { textContent: practiceMode ? tr('Practice', 'Treino') : tr('Select a song', 'Escolha uma música') }),
     h('div', { className: 'split-panes' }, h('div', { className: 'pane library' }, list, addMusic), detail),
     loading,
     h('p', { className: 'message', textContent: message, role: 'status' }),
-    button('Back', () => app.go.menu(), 'back'),
+    button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
   );
 
   return {
@@ -283,7 +312,7 @@ function practicePanel(song: Song) {
     return b;
   });
   const speedGroup = h('div', { className: 'choices', role: 'group' }, ...speeds);
-  speedGroup.setAttribute('aria-label', 'Speed');
+  speedGroup.setAttribute('aria-label', tr('Speed', 'Velocidade'));
 
   // Note density: taller bars where there are more notes.
   const counts = new Array<number>(TIMELINE_BINS).fill(0);
@@ -307,8 +336,8 @@ function practicePanel(song: Song) {
     input.setAttribute('aria-label', label);
     return input;
   };
-  const startHandle = handle('Practice start');
-  const endHandle = handle('Practice end');
+  const startHandle = handle(tr('Practice start', 'Início do treino'));
+  const endHandle = handle(tr('Practice end', 'Fim do treino'));
   const snap = (value: number) => {
     let best = value;
     for (const t of [0, length, ...parts.map((p) => p.start), ...parts.map((p) => p.end)]) if (Math.abs(t - value) < Math.abs(best - value)) best = t;
@@ -361,13 +390,13 @@ function practicePanel(song: Song) {
   };
   const summary = h('p', { className: 'hint' });
   onChange.push(() => {
-    summary.textContent = `${label()} · plays for ${clock((practicePick.end - practicePick.start) / practicePick.speed)}`;
+    summary.textContent = `${label()} · ${tr('plays for', 'dura')} ${clock((practicePick.end - practicePick.start) / practicePick.speed)}`;
   });
 
   const element = h(
     'div',
     { className: 'practice' },
-    h('div', { className: 'row' }, h('span', { textContent: 'Speed' }), speedGroup),
+    h('div', { className: 'row' }, h('span', { textContent: tr('Speed', 'Velocidade') }), speedGroup),
     timeline,
     h('div', { className: 'sections' }, ...sectionButtons),
     summary,
@@ -429,18 +458,18 @@ export function settingsScreen(app: AppContext): Screen {
   const element = h(
     'section',
     { className: 'screen panel settings' },
-    h('h2', { textContent: 'Settings' }),
-    choice('Neck', NECK_STYLES, NECK_STYLE_NAMES, settings.neckStyle, (v) => (settings.neckStyle = v)),
-    choice('Notes', NOTE_STYLES, NOTE_STYLE_NAMES, settings.noteStyle, (v) => (settings.noteStyle = v)),
-    choice('Star Power effect', POWER_EFFECTS, POWER_EFFECT_NAMES, settings.powerEffect, (v) => (settings.powerEffect = v)),
-    choice('Background', BACKDROPS, BACKDROP_NAMES, settings.backdrop, (v) => (settings.backdrop = v)),
-    choice('Stage quality', STAGE_QUALITIES, STAGE_QUALITY_NAMES, settings.stageQuality, (v) => (settings.stageQuality = v)),
-    h('label', { className: 'row' }, h('span', { textContent: 'No-strum mode (beginner)' }), noStrum),
+    h('h2', { textContent: tr('Settings', 'Configurações') }),
+    choice(tr('Neck', 'Braço'), NECK_STYLES, NECK_STYLE_NAMES, settings.neckStyle, (v) => (settings.neckStyle = v)),
+    choice(tr('Notes', 'Notas'), NOTE_STYLES, NOTE_STYLE_NAMES, settings.noteStyle, (v) => (settings.noteStyle = v)),
+    choice(tr('Star Power effect', 'Efeito do Star Power'), POWER_EFFECTS, POWER_EFFECT_NAMES, settings.powerEffect, (v) => (settings.powerEffect = v)),
+    choice(tr('Background', 'Fundo'), BACKDROPS, BACKDROP_NAMES, settings.backdrop, (v) => (settings.backdrop = v)),
+    choice(tr('Stage quality', 'Qualidade do palco'), STAGE_QUALITIES, STAGE_QUALITY_NAMES, settings.stageQuality, (v) => (settings.stageQuality = v)),
+    h('label', { className: 'row' }, h('span', { textContent: tr('No-strum mode (beginner)', 'Modo sem palhetada (iniciante)') }), noStrum),
     // Shown as a speed: moving right makes notes travel faster.
-    slider('Note speed', 1, 10, 1, Math.round((2.4 - settings.travelTime) / 0.18), String, (v) => (settings.travelTime = 2.4 - v * 0.18)),
-    slider('Audio offset', -300, 500, 1, settings.offsetMs, (v) => `${v} ms`, (v) => (settings.offsetMs = v)),
-    slider('Volume', 0, 1, 0.05, settings.volume, (v) => `${Math.round(v * 100)}%`, (v) => (settings.volume = v)),
-    button('Back', () => app.go.menu()),
+    slider(tr('Note speed', 'Velocidade das notas'), 1, 10, 1, Math.round((2.4 - settings.travelTime) / 0.18), String, (v) => (settings.travelTime = 2.4 - v * 0.18)),
+    slider(tr('Audio offset', 'Atraso do áudio'), -300, 500, 1, settings.offsetMs, (v) => `${v} ms`, (v) => (settings.offsetMs = v)),
+    slider(tr('Volume', 'Volume'), 0, 1, 0.05, settings.volume, (v) => `${Math.round(v * 100)}%`, (v) => (settings.volume = v)),
+    button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
   );
 
   return {
@@ -466,5 +495,5 @@ export function applyStyles(app: AppContext): void {
 
 function keyHint(keys: KeyboardMapping): string {
   const frets = FRET_ACTIONS.map((action) => describeKey(keys[action][0]!)).join(' ');
-  return `Frets ${frets} · Strum ${describeKeys([...keys.strumDown, ...keys.strumUp])} · Pause Esc`;
+  return `${tr('Frets', 'Trastes')} ${frets} · ${tr('Strum', 'Palhetada')} ${describeKeys([...keys.strumDown, ...keys.strumUp])} · ${tr('Pause', 'Pausa')} Esc`;
 }

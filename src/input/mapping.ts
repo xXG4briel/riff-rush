@@ -1,18 +1,21 @@
+import { tr } from '../i18n';
+
 export const ACTIONS = ['green', 'red', 'yellow', 'blue', 'orange', 'strumUp', 'strumDown', 'pause', 'power'] as const;
 export type Action = (typeof ACTIONS)[number];
 
 export const FRET_ACTIONS: readonly Action[] = ACTIONS.slice(0, 5);
 
+/** Read in the current language each time. */
 export const ACTION_LABELS: Record<Action, string> = {
-  green: 'Green fret',
-  red: 'Red fret',
-  yellow: 'Yellow fret',
-  blue: 'Blue fret',
-  orange: 'Orange fret',
-  strumUp: 'Strum up',
-  strumDown: 'Strum down',
-  pause: 'Pause',
-  power: 'Star Power',
+  get green() { return tr('Green fret', 'Traste verde'); },
+  get red() { return tr('Red fret', 'Traste vermelho'); },
+  get yellow() { return tr('Yellow fret', 'Traste amarelo'); },
+  get blue() { return tr('Blue fret', 'Traste azul'); },
+  get orange() { return tr('Orange fret', 'Traste laranja'); },
+  get strumUp() { return tr('Strum up', 'Palhetada ↑'); },
+  get strumDown() { return tr('Strum down', 'Palhetada ↓'); },
+  get pause() { return tr('Pause', 'Pausa'); },
+  get power() { return 'Star Power'; },
 };
 
 export type Binding = { type: 'button'; index: number } | { type: 'axis'; index: number; value: number };

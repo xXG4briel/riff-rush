@@ -2,11 +2,17 @@
 // stretched ahead of time, and the notes are moved onto that new timeline, so the
 // judge, the hit windows and the highway all keep working in real seconds.
 import { createTickConverter } from '../chart/tempo';
+import { tr } from '../i18n';
 import type { Chart, Note } from '../chart/types';
 
 export const SPEEDS = [1, 0.75, 0.5, 0.25] as const;
 export type Speed = (typeof SPEEDS)[number];
-export const SPEED_NAMES: Record<Speed, string> = { 1: 'Normal', 0.75: 'Slow', 0.5: 'Slower', 0.25: 'Ultra slow' };
+export const SPEED_NAMES: Record<Speed, string> = {
+  1: 'Normal',
+  get 0.75() { return tr('Slow', 'Lento'); },
+  get 0.5() { return tr('Slower', 'Mais lento'); },
+  get 0.25() { return tr('Ultra slow', 'Ultra lento'); },
+};
 
 /** Audio played before the first note of the chosen part, in seconds of song, so the player can find the beat. */
 export const PRACTICE_PREROLL = 2;
@@ -73,10 +79,10 @@ export function practiceSections(chart: Chart, notes: readonly Note[]): Practice
     const bars = barTimes(chart, last.time);
     marks = [];
     for (let i = 0; i < bars.length; i += BARS_PER_PART) {
-      marks.push({ name: `Bars ${i + 1}–${Math.min(i + BARS_PER_PART, bars.length)}`, time: bars[i]! });
+      marks.push({ name: `${tr('Bars', 'Compassos')} ${i + 1}–${Math.min(i + BARS_PER_PART, bars.length)}`, time: bars[i]! });
     }
   }
-  if (marks.length === 0) marks = [{ name: 'Whole song', time: first }];
+  if (marks.length === 0) marks = [{ name: tr('Whole song', 'Música inteira'), time: first }];
 
   const parts: PracticeSection[] = [];
   marks.forEach((mark, i) => {

@@ -7,6 +7,7 @@ import { Input, type ActionEvent } from './input/input';
 import { FRET_ACTIONS } from './input/mapping';
 import { Highway } from './render/highway';
 import { loadSettings, saveSettings } from './settings';
+import { setLanguage, tr } from './i18n';
 import { parseInvite } from './net/invite';
 import { filesFromDrop } from './songs/library';
 import { loadStoredSongs } from './songs/store';
@@ -15,6 +16,7 @@ import { controllerScreen } from './ui/controller';
 import { h } from './ui/dom';
 import { duelJoinScreen, duelSetupScreen } from './ui/duel';
 import { gameScreen } from './ui/game';
+import { autoplayRequested } from './game/autoplay';
 import { Tutorial, tutorialDone } from './ui/tutorial';
 import { addSongs, applyStyles, menuScreen, settingsScreen, songSelectScreen } from './ui/menus';
 import type { AppContext, Screen } from './ui/screen';
@@ -34,10 +36,12 @@ async function main(): Promise<void> {
     backgroundAlpha: 0,
   });
   stage.append(pixi.canvas);
-  // Shown by CSS only on a phone held upright.
-  document.body.append(h('div', { className: 'rotate', role: 'status' }, h('div', { className: 'rotate-icon', textContent: '⟳' }), h('p', { textContent: 'Turn your phone sideways to play' })));
-
   const settings = loadSettings();
+  setLanguage(settings.language);
+  // Shown by CSS only on a phone held upright.
+  const rotateText = () => tr('Turn your phone sideways to play', 'Vire o celular de lado para jogar');
+  const rotate = h('p', { textContent: rotateText() });
+  document.body.append(h('div', { className: 'rotate', role: 'status' }, h('div', { className: 'rotate-icon', textContent: '⟳' }), rotate));
   const input = new Input(() => settings.gamepad, () => settings.keyboard);
   const held = new Set<string>();
   let screen: Screen | null = null;
@@ -55,6 +59,13 @@ async function main(): Promise<void> {
     // Songs saved on earlier visits; files the player adds join them.
     songs: await loadStoredSongs(),
     navigate: (event) => navigate(event),
+    setLanguage: (language) => {
+      settings.language = language;
+      saveSettings(settings);
+      setLanguage(language);
+      rotate.textContent = rotateText();
+      app.go.menu();
+    },
     startTutorial: () => {
       tutorial.start();
       app.go.menu();
@@ -126,7 +137,9 @@ async function main(): Promise<void> {
   if (!tutorialDone() && app.songs.length === 0 && !parseInvite(location.hash)) tutorial.start();
 
   // Frame-rate readout in the top-left corner: average FPS and the slowest frame of the last half second.
-  const fps = h('div', { className: 'fps', ariaHidden: 'true' });
+  // Shown while playing, and on every screen in test mode (`?test`, or the `?autoplay` bot).
+  const testMode = new URLSearchParams(location.search).has('test') || autoplayRequested();
+  const fps = h('div', { className: 'fps', ariaHidden: 'true', hidden: true });
   document.body.append(fps);
   let fpsFrames = 0;
   let fpsSince = performance.now();
@@ -138,6 +151,8 @@ async function main(): Promise<void> {
     fpsWorst = Math.max(fpsWorst, now - fpsLast);
     fpsLast = now;
     fpsFrames++;
+    const showFps = inGame || testMode;
+    if (fps.hidden === showFps) fps.hidden = !showFps;
     if (now - fpsSince >= 500) {
       const rate = (fpsFrames * 1000) / (now - fpsSince);
       fps.textContent = `${Math.round(rate)} FPS · max ${fpsWorst.toFixed(1)} ms`;
@@ -156,6 +171,6 @@ async function main(): Promise<void> {
 main().catch((error: unknown) => {
   console.error(error);
   document.getElementById('ui')!.replaceChildren(
-    h('p', { className: 'screen panel', textContent: `RIFF RUSH could not start. WebGL is required. (${String(error)})` }),
+    h('p', { className: 'screen panel', textContent: tr(`RIFF RUSH could not start. WebGL is required. (${String(error)})`, `O RIFF RUSH não conseguiu iniciar. É preciso WebGL. (${String(error)})`) }),
   );
 });

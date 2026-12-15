@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { audioContext } from '../audio/engine';
 import { generateChart } from '../chart/auto';
 import { parseSongIni } from '../chart/ini';
@@ -44,7 +45,7 @@ async function autoSong(path: string, fileName: string, file: Blob, step: (part:
   await step(0.4);
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
   const chart = generateChart(channels, buffer.sampleRate);
-  if (!chart.tracks.Expert?.length) throw new Error('no beats detected.');
+  if (!chart.tracks.Expert?.length) throw new Error(tr('no beats detected.', 'nenhuma batida detectada.'));
   const base = fileName.replace(/\.[^.]+$/, '');
   const [first, ...rest] = base.split(' - ');
   return {
@@ -93,7 +94,7 @@ export async function loadSongs(files: readonly SongFile[], onProgress?: (fracti
     if (!chartFile) {
       // A `.mid` song folder holds instrument stems, not songs of their own.
       if (entry.has('notes.mid')) {
-        result.errors.push(`${folder || 'Folder'}: notes.mid charts are not supported.`);
+        result.errors.push(`${folder || tr('Folder', 'Pasta')}: ${tr('notes.mid charts are not supported.', 'charts notes.mid não são suportados.')}`);
         continue;
       }
       for (const [key, file] of entry) {
@@ -114,7 +115,7 @@ export async function loadSongs(files: readonly SongFile[], onProgress?: (fracti
     const label = folder.split('/').pop() || 'Untitled';
     const audioFile = entry.get('song.ogg') ?? entry.get('song.mp3');
     if (!audioFile) {
-      result.errors.push(`${label}: song.ogg or song.mp3 not found.`);
+      result.errors.push(`${label}: ${tr('song.ogg or song.mp3 not found.', 'song.ogg ou song.mp3 não encontrado.')}`);
       continue;
     }
     try {
@@ -122,7 +123,7 @@ export async function loadSongs(files: readonly SongFile[], onProgress?: (fracti
       const ini = iniFile ? parseSongIni(await readText(iniFile)) : { delay: 0, name: undefined, artist: undefined };
       const chart = parseChart(await readText(chartFile), ini.delay / 1000);
       if (Object.keys(chart.tracks).length === 0) {
-        result.errors.push(`${label}: notes.chart has no 5-fret guitar track.`);
+        result.errors.push(`${label}: ${tr('notes.chart has no 5-fret guitar track.', 'o notes.chart não tem faixa de guitarra de 5 trastes.')}`);
         continue;
       }
       result.songs.push({
@@ -138,7 +139,7 @@ export async function loadSongs(files: readonly SongFile[], onProgress?: (fracti
     }
   }
   onProgress?.(1);
-  if (result.songs.length === 0 && result.errors.length === 0) result.errors.push('No audio file or notes.chart found there.');
+  if (result.songs.length === 0 && result.errors.length === 0) result.errors.push(tr('No audio file or notes.chart found there.', 'Nenhum arquivo de áudio ou notes.chart encontrado ali.'));
   return result;
 }
 

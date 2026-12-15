@@ -5,6 +5,7 @@ import type { Song } from '../songs/library';
 import type { Difficulty } from '../chart/types';
 import type { Duel } from '../net/duel';
 import type { PracticeOptions } from '../game/practice';
+import type { Language } from '../i18n';
 
 export interface Screen {
   element: HTMLElement;
@@ -30,6 +31,8 @@ export interface AppContext {
   heldFrets(): number;
   /** The default gamepad menu navigation, for screens that handle actions but still want it. */
   navigate(event: ActionEvent): void;
+  /** Switches the interface language, saves it and redraws the menu. */
+  setLanguage(language: Language): void;
   /** Runs the first-visit walkthrough again. */
   startTutorial(): void;
   go: {
