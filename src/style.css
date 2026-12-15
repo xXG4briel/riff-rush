@@ -346,7 +346,10 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
 .duel { display: flex; flex-direction: column; gap: 8px; }
 .duel > button { align-self: center; }
 .duel > .back { margin-top: 8px; }
-.duel .row select, .duel .row input { flex: 1; max-width: 360px; }
+/* Song, difficulty and password line up: same width, same height. */
+.duel .row { gap: 16px; }
+.duel .row > span { flex: none; width: 110px; text-align: left; }
+.duel .row select, .duel .row input { flex: 1; min-width: 0; max-width: none; height: 44px; margin: 0; padding: 0 10px; font-size: 16px; line-height: normal; }
 .duel-rules { margin: 0; font: 500 18px var(--heading); text-transform: uppercase; letter-spacing: 0.06em; color: var(--amber); }
 .duel-rules:empty { display: none; }
 .duel-invite { border: 1px solid var(--line); padding: 10px 12px; background: #111114; }
@@ -381,3 +384,15 @@ button.ready-button.done { opacity: 1; color: #6a12c9; background: #fff; border-
 @media (prefers-reduced-motion: reduce) {
   .duel-steps .step[data-state='now'] i { animation: none; }
 }
+
+/* Invite screen: a challenge to accept. */
+.duel.challenge { align-items: center; padding-top: 28px; background: linear-gradient(180deg, rgb(30 8 51 / 0.97), rgb(14 14 16 / 0.97) 60%); border-top-color: #b46bff; }
+.duel.challenge .guitar { margin: 0 0 -4px; }
+.duel.challenge .row { width: min(420px, 100%); }
+.challenge-kicker { margin: 0; font: 700 14px var(--heading); letter-spacing: 0.4em; color: #d77bff; }
+h2.challenge-title { margin: 0; font-size: clamp(56px, 12vw, 96px); line-height: 1; letter-spacing: 0.08em; color: #fff; text-shadow: 0 4px 0 #6a12c9, 0 0 32px #8a2be2; }
+.challenge-sub { margin: 0; font: 700 22px var(--heading); text-transform: uppercase; letter-spacing: 0.12em; color: var(--amber); }
+.challenge-stake { display: flex; flex-direction: column; align-items: center; gap: 2px; width: min(420px, 100%); padding: 12px 16px; border: 1px solid #8a2be2; background: #2a144066; }
+.challenge-stake span { font-size: 12px; text-transform: uppercase; letter-spacing: 0.2em; color: var(--muted); }
+.challenge-stake strong { font: 700 22px var(--heading); color: #fff; overflow-wrap: anywhere; }
+.challenge-stake em { font-style: normal; font: 500 14px var(--heading); text-transform: uppercase; letter-spacing: 0.15em; color: #d77bff; }

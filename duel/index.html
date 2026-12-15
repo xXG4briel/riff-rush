@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--
+      Invite links point here (duel/#room=…) only so chat apps show a challenge in their preview:
+      they read the tags below, never the #fragment. People are sent on to the game at once,
+      with the fragment, and the game opens the duel.
+    -->
+    <title>You've been challenged to a duel! · RIFF RUSH</title>
+    <meta name="description" content="A friend challenged you to a 1x1 guitar duel on RIFF RUSH. Open the link and play in your browser, nothing to install. · Um amigo te desafiou para um duelo 1x1 de guitarra no RIFF RUSH: abra o link e jogue no navegador, sem instalar nada." />
+    <meta name="theme-color" content="#0b0414" />
+    <meta name="robots" content="noindex" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RIFF RUSH" />
+    <meta property="og:title" content="⚔ You've been challenged to a duel! · Você foi desafiado!" />
+    <meta property="og:description" content="A friend wants a 1x1 guitar duel on RIFF RUSH. Accept in your browser, no install. · Um amigo quer um duelo 1x1 de guitarra. Aceite no navegador, sem instalar nada." />
+    <meta property="og:url" content="https://xxg4briel.github.io/riff-rush/duel/" />
+    <meta property="og:image" content="https://xxg4briel.github.io/riff-rush/og-duel.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="DUEL! You've been challenged: two purple electric guitars crossed like swords over a synthwave grid" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="⚔ You've been challenged to a duel! · Você foi desafiado!" />
+    <meta name="twitter:description" content="A friend wants a 1x1 guitar duel on RIFF RUSH. Accept in your browser, no install." />
+    <meta name="twitter:image" content="https://xxg4briel.github.io/riff-rush/og-duel.png" />
+
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <script>
+      // Straight on to the game, keeping the invite in the fragment.
+      location.replace('../' + location.hash);
+    </script>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0414; color: #e8e8ea; font: 500 18px/1.5 'Arial Narrow', sans-serif; }
+      main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; text-align: center; padding: 16px; box-sizing: border-box; }
+      h1 { margin: 0; font-size: clamp(40px, 9vw, 88px); letter-spacing: 0.1em; color: #fff; }
+      p { margin: 0; color: #ffb000; text-transform: uppercase; letter-spacing: 0.12em; }
+      a { margin-top: 12px; padding: 14px 28px; color: #fff; background: linear-gradient(180deg, #9b3cff, #6a12c9); border: 2px solid #fff; text-decoration: none; text-transform: uppercase; letter-spacing: 0.2em; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>DUEL!</h1>
+      <p>You've been challenged · Você foi desafiado</p>
+      <a id="go" href="../">Accept · Aceitar</a>
+    </main>
+    <script>
+      document.getElementById('go').href = '../' + location.hash;
+    </script>
+  </body>
+</html>

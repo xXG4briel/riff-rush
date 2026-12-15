@@ -137,10 +137,20 @@ describe('Mirror', () => {
 describe('invite link', () => {
   it('round-trips without carrying the password', () => {
     const invite = { room: newRoomId(), locked: true };
-    const link = inviteLink('https://example.test/game/#old', invite);
-    expect(link).toBe(`https://example.test/game/#room=${invite.room}&locked`);
+    const link = inviteLink('https://example.test/game/?autoplay#old', invite);
+    // Through the duel/ page, which gives chat apps a challenge preview.
+    expect(link).toBe(`https://example.test/game/duel/#room=${invite.room}&locked`);
     expect(parseInvite(new URL(link).hash)).toEqual(invite);
     expect(parseInvite('#room=<script>')).toBeNull();
+  });
+
+  it('carries the song and difficulty as a hint', () => {
+    const invite = { room: newRoomId(), locked: false, song: 'Rock & Roll #1 — ação', difficulty: 'Hard' as const };
+    const link = inviteLink('https://example.test/game/', invite);
+    expect(parseInvite(new URL(link).hash)).toEqual(invite);
+    expect(parseInvite(`#room=${invite.room}&level=Impossible`)).toEqual({ room: invite.room, locked: false });
+    // Links from before songs were added still open.
+    expect(parseInvite(`#room=${invite.room}&locked`)).toEqual({ room: invite.room, locked: true });
   });
 });
 

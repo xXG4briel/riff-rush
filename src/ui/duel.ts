@@ -189,8 +189,8 @@ export function duelSetupScreen(app: AppContext): Screen {
   const create = button(tr('Create room', 'Criar sala'), () => {
     create.disabled = true;
     status.textContent = tr('Connecting…', 'Conectando…');
-    const invite: Invite = { room: newRoomId(), locked: password.value !== '' };
     const level = difficulty.value as Difficulty;
+    const invite: Invite = { room: newRoomId(), locked: password.value !== '', song: chosen().name, difficulty: level };
     const rules: Rules = { song: songRef(chosen(), level), difficulty: level, noStrum: app.settings.noStrum };
     connect(invite.room, password.value).then(
       (transport) => {
@@ -237,13 +237,13 @@ export function duelSetupScreen(app: AppContext): Screen {
   };
 }
 
-/** Opened from an invite link. */
+/** Opened from an invite link: a challenge to accept. */
 export function duelJoinScreen(app: AppContext, invite: Invite): Screen {
-  const password = h('input', { type: 'password', autocomplete: 'off', maxLength: 64 });
+  const password = h('input', { type: 'password', autocomplete: 'off', maxLength: 64, placeholder: tr('the host gave it to you', 'o anfitrião te passou') });
   const status = h('p', { className: 'message', role: 'status' });
   let disposed = false;
 
-  const join = button(tr('Join', 'Entrar'), () => {
+  const join = button(tr('Accept challenge', 'Aceitar desafio'), () => {
     if (invite.locked && !password.value) {
       status.textContent = tr('This room needs a password.', 'Esta sala precisa de senha.');
       password.focus();
@@ -261,24 +261,38 @@ export function duelJoinScreen(app: AppContext, invite: Invite): Screen {
         status.textContent = errorText(error);
       },
     );
-  }, 'cta');
+  }, 'ready-button armed');
   password.onkeydown = (event) => {
     if (event.key === 'Enter') join.click();
   };
 
-  return {
-    ...screen(
-      app,
-      () => null,
-      h('h2', { textContent: tr('Join duel', 'Entrar no duelo') }),
-      h('p', { textContent: tr('You were invited to a 1x1 duel.', 'Você foi convidado para um duelo 1x1.') }),
-      h('label', { className: 'row', hidden: !invite.locked }, h('span', { textContent: tr('Password', 'Senha') }), password),
-      join,
-      status,
-      h('p', { className: 'hint', textContent: privacy() }),
-    ),
-    dispose: () => (disposed = true),
-  };
+  // What the host picked, from the link: only shown here, the room itself sends the real rules.
+  const stake = invite.song
+    ? h(
+        'div',
+        { className: 'challenge-stake' },
+        h('span', { textContent: tr('The song', 'A música') }),
+        h('strong', { textContent: invite.song }),
+        invite.difficulty ? h('em', { textContent: difficultyName(invite.difficulty) }) : null,
+      )
+    : null;
+
+  const base = screen(
+    app,
+    () => null,
+    h('img', { className: 'guitar', src: `${import.meta.env.BASE_URL}guitar.svg`, alt: '', width: 72, height: 72 }),
+    h('p', { className: 'challenge-kicker', textContent: 'RIFF RUSH · 1x1' }),
+    h('h2', { className: 'challenge-title', textContent: tr('Duel!', 'Duelo!') }),
+    h('p', { className: 'challenge-sub', textContent: tr('You’ve been challenged', 'Você foi desafiado') }),
+    h('p', { textContent: tr('A friend wants to see who hits more notes. Accept and play right here in your browser.', 'Um amigo quer ver quem acerta mais notas. Aceite e jogue aqui mesmo no navegador.') }),
+    stake,
+    h('label', { className: 'row', hidden: !invite.locked }, h('span', { textContent: tr('Password', 'Senha') }), password),
+    join,
+    status,
+    h('p', { className: 'hint', textContent: privacy() }),
+  );
+  base.element.classList.add('challenge');
+  return { ...base, dispose: () => (disposed = true) };
 }
 
 type StepState = 'done' | 'now' | 'todo';

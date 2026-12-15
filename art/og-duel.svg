@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- Social preview for duel invite links (public/og-duel.png). Render: inkscape art/og-duel.svg -o public/og-duel.png -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b0414"/>
+      <stop offset="0.55" stop-color="#1e0833"/>
+      <stop offset="1" stop-color="#4a0f6e"/>
+    </linearGradient>
+    <radialGradient id="flash" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb000" stop-opacity="0.55"/>
+      <stop offset="0.4" stop-color="#ff2d95" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#ff2d95" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d77bff"/>
+      <stop offset="0.5" stop-color="#8a2be2"/>
+      <stop offset="1" stop-color="#3d0f7a"/>
+    </linearGradient>
+    <linearGradient id="neck" x1="0" x2="1">
+      <stop offset="0" stop-color="#5a3a22"/>
+      <stop offset="1" stop-color="#8a5a34"/>
+    </linearGradient>
+    <symbol id="guitar" viewBox="0 0 200 200">
+      <g transform="rotate(38 100 100)" stroke-linejoin="round">
+    <!-- headstock -->
+    <path d="M91 4h18l3 6-1 20H89l-1-20z" fill="#2a0b4f" stroke="#e9b8ff" stroke-width="1.5"/>
+    <g fill="#e9e9f0"><circle cx="88" cy="10" r="2"/><circle cx="88" cy="18" r="2"/><circle cx="88" cy="26" r="2"/><circle cx="112" cy="10" r="2"/><circle cx="112" cy="18" r="2"/><circle cx="112" cy="26" r="2"/></g>
+    <!-- neck -->
+    <rect x="93" y="30" width="14" height="80" fill="url(#neck)"/>
+    <g stroke="#cfcfd8" stroke-width="0.8"><path d="M93 42h14M93 54h14M93 66h14M93 78h14M93 90h14"/></g>
+    <g fill="#fff" opacity="0.85"><circle cx="100" cy="60" r="1.6"/><circle cx="100" cy="84" r="1.6"/></g>
+    <!-- body -->
+    <path d="M100 100C86 90 68 88 64 106C60 120 50 126 50 148C50 172 68 194 100 194C132 194 150 172 150 148C150 126 140 120 136 106C132 88 114 90 100 100Z" fill="url(#body)" stroke="#f1c9ff" stroke-width="2"/>
+    <path d="M62 140c0 22 12 40 30 46" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+    <!-- pickups, bridge, knobs -->
+    <rect x="86" y="116" width="28" height="7" rx="2" fill="#15061f" stroke="#e9e9f0" stroke-width="1"/>
+    <rect x="86" y="132" width="28" height="7" rx="2" fill="#15061f" stroke="#e9e9f0" stroke-width="1"/>
+    <rect x="88" y="168" width="24" height="5" rx="1.5" fill="#e9e9f0"/>
+    <circle cx="120" cy="154" r="4" fill="#15061f" stroke="#e9e9f0"/>
+    <circle cx="124" cy="164" r="4" fill="#15061f" stroke="#e9e9f0"/>
+    <!-- strings -->
+    <g stroke="#f4f4fa" stroke-width="0.6" opacity="0.9"><path d="M96 30V170M98.7 30V170M101.3 30V170M104 30V170"/></g>
+  </g>
+    </symbol>
+  </defs>
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <!-- synthwave floor -->
+  <g stroke="#b46bff" stroke-opacity="0.45" stroke-width="2" fill="none">
+    <path d="M0 400H1200M0 440H1200M0 495H1200M0 560H1200"/>
+    <path d="M600 360L-300 630M600 360L0 630M600 360L300 630M600 360V630M600 360L900 630M600 360L1200 630M600 360L1500 630"/>
+  </g>
+  <!-- crossed guitars, like swords -->
+  <circle cx="900" cy="300" r="260" fill="url(#flash)"/>
+  <use xlink:href="#guitar" x="690" y="60" width="420" height="420" transform="translate(1800 0) scale(-1 1) rotate(16 900 270)"/>
+  <use xlink:href="#guitar" x="690" y="60" width="420" height="420" transform="rotate(16 900 270)"/>
+  <!-- spark where they cross -->
+  <g transform="translate(900 236)" fill="#fff4b0">
+    <path d="M0 -46L10 -10L46 0L10 10L0 46L-10 10L-46 0L-10 -10Z" fill="#ffb000"/>
+    <path d="M0 -26L6 -6L26 0L6 6L0 26L-6 6L-26 0L-6 -6Z"/>
+  </g>
+  <g font-family="DejaVu Sans" font-weight="bold">
+    <text x="70" y="120" font-size="34" letter-spacing="8" fill="#d77bff">RIFF RUSH · 1x1</text>
+    <text x="64" y="290" font-size="168" letter-spacing="6" fill="#ffffff">DUEL!</text>
+    <text x="72" y="370" font-size="46" fill="#ffb000">You've been challenged</text>
+    <text x="72" y="428" font-size="40" fill="#f1c9ff">Você foi desafiado</text>
+  </g>
+  <text x="72" y="560" font-family="DejaVu Sans" font-size="28" fill="#e9b8ff" fill-opacity="0.8">Open the link · play in your browser</text>
+</svg>
