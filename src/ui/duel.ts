@@ -372,7 +372,7 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
       )
     : null;
 
-  // The big button of the lobby: purple and white, pulsing once it can be pressed.
+  // The big button of the lobby: purple and white, glowing once it can be pressed.
   const ready = button(tr('Ready', 'Pronto'), () => {
     // Inside the click: browsers only allow audio to start from a user gesture.
     void unlockAudio().then(() => {
@@ -449,7 +449,7 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
 
     const canReady = loaded && !!duel.opponent && !duel.selfReady;
     ready.disabled = !canReady;
-    ready.classList.toggle('pulse', canReady);
+    ready.classList.toggle('armed', canReady);
     ready.classList.toggle('done', duel.selfReady);
     ready.textContent = duel.selfReady ? tr('✓ Ready', '✓ Pronto') : tr('Ready', 'Pronto');
 

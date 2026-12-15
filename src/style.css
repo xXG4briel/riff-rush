@@ -366,11 +366,9 @@ button.cta:hover:not(:disabled), button.cta:focus-visible { background: #3d1c5e;
 button.ready-button { align-self: center; min-width: 280px; padding: 18px 28px; font-size: 22px; letter-spacing: 0.2em; color: #fff; background: linear-gradient(180deg, #9b3cff, #6a12c9); border: 2px solid #fff; border-left-width: 2px; box-shadow: 0 0 0 1px #6a12c9, 0 0 18px #8a2be288; }
 button.ready-button:hover:not(:disabled), button.ready-button:focus-visible { background: linear-gradient(180deg, #b25cff, #7d22e0); border-color: #fff; color: #fff; }
 button.ready-button:disabled { opacity: 0.35; }
-button.ready-button.pulse { animation: ready-pulse 0.9s ease-in-out infinite alternate; }
+button.ready-button.armed { box-shadow: 0 0 0 1px #fff, 0 0 28px #b46bff; }
 button.ready-button.done { opacity: 1; color: #6a12c9; background: #fff; border-color: #fff; box-shadow: 0 0 18px #b46bff; }
-@keyframes ready-pulse { from { box-shadow: 0 0 0 1px #6a12c9, 0 0 10px #8a2be2aa; scale: 1; } to { box-shadow: 0 0 0 1px #fff, 0 0 36px #b46bff, 0 0 64px #8a2be288; scale: 1.05; } }
-.duel-alert { margin: 0 auto; padding: 10px 16px; font: 700 18px var(--heading); text-transform: uppercase; letter-spacing: 0.08em; color: #fff; background: #6a12c9; border: 2px solid #fff; animation: alert-blink 0.8s steps(2, jump-none) infinite alternate; }
-@keyframes alert-blink { to { background: #9b3cff; } }
+.duel-alert { margin: 0 auto; padding: 10px 16px; font: 700 18px var(--heading); text-transform: uppercase; letter-spacing: 0.08em; color: #fff; background: #6a12c9; border: 2px solid #fff; box-shadow: 0 0 18px #8a2be2aa; }
 .duel-get { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .duel-get > p { margin: 0; }
 .duel-drop { transition: background 0.15s, border-color 0.15s; }
@@ -381,5 +379,5 @@ button.ready-button.done { opacity: 1; color: #6a12c9; background: #fff; border-
 .duel-progress { margin: 4px 0; font: 500 15px var(--heading); text-transform: uppercase; letter-spacing: 0.06em; }
 .duel-progress .load-bar { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
-  button.ready-button.pulse, .duel-alert, .duel-steps .step[data-state='now'] i { animation: none; }
+  .duel-steps .step[data-state='now'] i { animation: none; }
 }
