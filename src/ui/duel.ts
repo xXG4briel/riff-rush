@@ -25,7 +25,7 @@ function screen(app: AppContext, duel: () => Duel | null, ...children: (HTMLElem
   const leave = () => {
     duel()?.leave();
     history.replaceState(null, '', location.pathname + location.search);
-    app.go.menu();
+    app.go.play();
   };
   return {
     element: h('section', { className: 'screen panel center duel' }, ...children, button(tr('Leave', 'Sair'), leave, 'back')),
@@ -168,7 +168,7 @@ export function duelSetupScreen(app: AppContext): Screen {
     };
   }
 
-  const song = h('select', {}, ...app.songs.map((s) => h('option', { value: s.id, textContent: `${s.name} — ${s.artist}` })));
+  const song = h('select', {}, ...app.songs.map((s) => h('option', { value: s.id, textContent: `${s.name} - ${s.artist}` })));
   if (lastPick && app.songs.some((s) => s.id === lastPick)) song.value = lastPick;
   const difficulty = h('select');
   const chosen = () => app.songs.find((s) => s.id === song.value) ?? app.songs[0]!;
@@ -435,7 +435,7 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
     const pick = duel.rules?.song;
     rules.textContent =
       pick && duel.rules
-        ? `${pick.name} — ${pick.artist} · ${difficultyName(duel.rules.difficulty)}${duel.rules.noStrum ? ` · ${tr('no-strum', 'sem palhetada')}` : ''}`
+        ? `${pick.name} - ${pick.artist} · ${difficultyName(duel.rules.difficulty)}${duel.rules.noStrum ? ` · ${tr('no-strum', 'sem palhetada')}` : ''}`
         : '';
     // Same title but other notes: a different version, which would not be a fair duel.
     const otherVersion = !!pick && app.songs.some((s) => s.name === pick.name);

@@ -18,7 +18,9 @@ import { duelJoinScreen, duelSetupScreen } from './ui/duel';
 import { gameScreen } from './ui/game';
 import { autoplayRequested } from './game/autoplay';
 import { Tutorial, tutorialDone } from './ui/tutorial';
-import { addSongs, applyStyles, menuScreen, settingsScreen, songSelectScreen } from './ui/menus';
+import { addSongs, applyStyles, menuScreen, playScreen, settingsScreen, songSelectScreen } from './ui/menus';
+import { header } from './ui/header';
+import type { Theme } from './settings';
 import type { AppContext, Screen } from './ui/screen';
 
 async function main(): Promise<void> {
@@ -38,6 +40,7 @@ async function main(): Promise<void> {
   stage.append(pixi.canvas);
   const settings = loadSettings();
   setLanguage(settings.language);
+  applyTheme(settings.theme);
   // Shown by CSS only on a phone held upright.
   const rotateText = () => tr('Turn your phone sideways to play', 'Vire o celular de lado para jogar');
   const rotate = h('p', { textContent: rotateText() });
@@ -45,6 +48,14 @@ async function main(): Promise<void> {
   const input = new Input(() => settings.gamepad, () => settings.keyboard);
   const held = new Set<string>();
   let screen: Screen | null = null;
+  /** Builds the screen on display again (menus only), so a language change shows at once. */
+  let rebuild: (() => void) | null = null;
+  let nextRebuild: (() => void) | null = null;
+  /** Opens a menu screen and remembers how to build it again. */
+  const route = (open: () => void) => {
+    nextRebuild = open;
+    open();
+  };
   let inGame = false;
   const highway = new Highway(pixi);
   const rival = new Highway(pixi);
@@ -64,7 +75,14 @@ async function main(): Promise<void> {
       saveSettings(settings);
       setLanguage(language);
       rotate.textContent = rotateText();
-      app.go.menu();
+      top.refresh();
+      // Duels and songs keep going: their texts change on the next screen.
+      rebuild?.();
+    },
+    setTheme: (theme) => {
+      settings.theme = theme;
+      saveSettings(settings);
+      applyTheme(theme);
     },
     startTutorial: () => {
       tutorial.start();
@@ -74,6 +92,8 @@ async function main(): Promise<void> {
     show(next) {
       screen?.dispose?.();
       screen = next;
+      rebuild = nextRebuild;
+      nextRebuild = null;
       inGame = next.element.classList.contains('game');
       // The rotate prompt is only needed while playing: menus work upright.
       document.body.classList.toggle('playing', inGame);
@@ -82,11 +102,12 @@ async function main(): Promise<void> {
       ui.replaceChildren(next.element);
     },
     go: {
-      menu: () => app.show(menuScreen(app)),
-      songSelect: (message, practice) => app.show(songSelectScreen(app, message, practice)),
-      settings: () => app.show(settingsScreen(app)),
-      calibration: () => app.show(calibrationScreen(app)),
-      controller: () => app.show(controllerScreen(app)),
+      menu: () => route(() => app.show(menuScreen(app))),
+      play: () => route(() => app.show(playScreen(app))),
+      songSelect: (message, practice) => route(() => app.show(songSelectScreen(app, message, practice))),
+      settings: () => route(() => app.show(settingsScreen(app))),
+      calibration: () => route(() => app.show(calibrationScreen(app))),
+      controller: () => route(() => app.show(controllerScreen(app))),
       game: (song, difficulty, practice) => app.show(gameScreen(app, song, difficulty, undefined, practice)),
       duelSetup: () => app.show(duelSetupScreen(app)),
       duel: (song, duel, leadIn) => app.show(gameScreen(app, song, duel.rules!.difficulty, { duel, leadIn })),
@@ -130,6 +151,8 @@ async function main(): Promise<void> {
   };
   window.addEventListener('hashchange', openInvite);
   applyStyles(app);
+  const top = header(app);
+  document.body.prepend(top.element);
   const tutorial = new Tutorial(app);
   app.go.menu();
   openInvite();
@@ -166,6 +189,12 @@ async function main(): Promise<void> {
     screen?.frame?.();
     tutorial.frame();
   });
+}
+
+/** Dark or light menus; read by the CSS from <html data-theme>. */
+function applyTheme(theme: Theme): void {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f1fa' : '#0b0414');
 }
 
 main().catch((error: unknown) => {

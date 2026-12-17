@@ -127,6 +127,13 @@ export class Tutorial {
       };
     }
 
+    if (ui.querySelector('.play-menu')) {
+      return {
+        target: ui.querySelector<HTMLElement>('.mode-buttons .solo'),
+        text: tr('Click SOLO to pick a song and play it.', 'Clique em SOLO para escolher uma música e tocar.'),
+      };
+    }
+
     const select = ui.querySelector<HTMLElement>('.song-select');
     if (select) {
       const loading = select.querySelector<HTMLElement>('.loading');

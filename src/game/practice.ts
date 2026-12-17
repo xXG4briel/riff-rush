@@ -79,7 +79,7 @@ export function practiceSections(chart: Chart, notes: readonly Note[]): Practice
     const bars = barTimes(chart, last.time);
     marks = [];
     for (let i = 0; i < bars.length; i += BARS_PER_PART) {
-      marks.push({ name: `${tr('Bars', 'Compassos')} ${i + 1}–${Math.min(i + BARS_PER_PART, bars.length)}`, time: bars[i]! });
+      marks.push({ name: `${tr('Bars', 'Compassos')} ${i + 1}-${Math.min(i + BARS_PER_PART, bars.length)}`, time: bars[i]! });
     }
   }
   if (marks.length === 0) marks = [{ name: tr('Whole song', 'Música inteira'), time: first }];

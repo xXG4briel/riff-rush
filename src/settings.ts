@@ -26,9 +26,15 @@ export interface Settings {
   /** Behind the highway in Play mode. */
   backdrop: Backdrop;
   stageQuality: StageQuality;
-  /** Interface language, picked on the main menu. */
+  /** Interface language, picked in the header. */
   language: Language;
+  /** Colours of the menus; the game itself always plays on a dark stage. */
+  theme: Theme;
 }
+
+export const THEMES = ['dark', 'light'] as const;
+export type Theme = (typeof THEMES)[number];
+export const isTheme = (value: unknown): value is Theme => THEMES.includes(value as Theme);
 
 /** Phones and tablets start with the record and the light stage: the band costs battery and frames. */
 const smallDevice = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -36,7 +42,7 @@ const smallDevice = (): boolean => typeof matchMedia === 'function' && matchMedi
 const KEY = 'riff-rush:settings';
 
 export function defaultSettings(): Settings {
-  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, keyboard: copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING), neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning', backdrop: smallDevice() ? 'vinyl' : 'band', stageQuality: smallDevice() ? 'low' : 'high', language: browserLanguage() };
+  return { noStrum: true, offsetMs: 0, travelTime: 1.5, volume: 0.8, gamepad: { ...DEFAULT_GAMEPAD_MAPPING }, keyboard: copyKeyboardMapping(DEFAULT_KEYBOARD_MAPPING), neckStyle: 'wood', noteStyle: 'classic', powerEffect: 'lightning', backdrop: smallDevice() ? 'vinyl' : 'band', stageQuality: smallDevice() ? 'low' : 'high', language: browserLanguage(), theme: 'dark' };
 }
 
 export function loadSettings(): Settings {
@@ -53,6 +59,7 @@ export function loadSettings(): Settings {
     if (isBackdrop(stored.backdrop)) settings.backdrop = stored.backdrop;
     if (isStageQuality(stored.stageQuality)) settings.stageQuality = stored.stageQuality;
     if (isLanguage(stored.language)) settings.language = stored.language;
+    if (isTheme(stored.theme)) settings.theme = stored.theme;
     const merged = { ...DEFAULT_GAMEPAD_MAPPING, ...(stored.gamepad as object | undefined) };
     if (isGamepadMapping(merged)) settings.gamepad = merged;
     const keys = { ...DEFAULT_KEYBOARD_MAPPING, ...(stored.keyboard as object | undefined) };

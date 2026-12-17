@@ -70,9 +70,9 @@ describe('practice sections', () => {
     const notes = [note(0), note(17), note(40)];
     const parts = practiceSections(chart(), notes);
     expect(parts.map((p) => [p.name, p.start])).toEqual([
-      ['Bars 1–8', 0],
-      ['Bars 9–16', 16],
-      ['Bars 17–21', 32],
+      ['Bars 1-8', 0],
+      ['Bars 9-16', 16],
+      ['Bars 17-21', 32],
     ]);
   });
 

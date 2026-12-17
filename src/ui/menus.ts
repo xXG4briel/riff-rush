@@ -10,7 +10,7 @@ import { NECK_STYLE_NAMES, NECK_STYLES, NOTE_STYLE_NAMES, NOTE_STYLES, POWER_EFF
 import { BACKDROP_NAMES, BACKDROPS, STAGE_QUALITIES, STAGE_QUALITY_NAMES } from '../stage/types';
 import { button, h } from './dom';
 import { isTouchDevice } from './touchpad';
-import { difficultyName, language, LANGUAGE_NAMES, LANGUAGES, tr } from '../i18n';
+import { difficultyName, tr } from '../i18n';
 import type { AppContext, Screen } from './screen';
 
 export function menuScreen(app: AppContext): Screen {
@@ -24,16 +24,11 @@ export function menuScreen(app: AppContext): Screen {
       h(
         'div',
         { className: 'menu-buttons' },
-        button(tr('Play', 'Jogar'), () => app.go.songSelect(undefined, false), 'play'),
-        button(tr('Practice', 'Treino'), () => app.go.songSelect(undefined, true)),
-        button(tr('Duel 1x1', 'Duelo 1x1'), () => app.go.duelSetup()),
+        button(tr('Play', 'Jogar'), () => app.go.play(), 'play'),
         button(tr('Settings', 'Configurações'), () => app.go.settings()),
-        button(tr('Calibration', 'Calibração'), () => app.go.calibration()),
-        button(tr('Controller', 'Controle'), () => app.go.controller()),
         button('Tutorial', () => app.startTutorial()),
         ...(isTouchDevice() && document.fullscreenEnabled ? [button(tr('Fullscreen', 'Tela cheia'), () => void goLandscape())] : []),
       ),
-      languagePicker(app),
       h('p', { className: 'hint keys', textContent: keyHint(app.settings.keyboard) }),
       h(
         'p',
@@ -44,22 +39,29 @@ export function menuScreen(app: AppContext): Screen {
   };
 }
 
-/** English or Brazilian Portuguese, kept for next time. */
-function languagePicker(app: AppContext): HTMLElement {
-  const group = h(
-    'div',
-    { className: 'choices language', role: 'group' },
-    ...LANGUAGES.map((option) => {
-      const element = button(LANGUAGE_NAMES[option], () => {
-        if (option !== language()) app.setLanguage(option);
-      }, 'choice');
-      element.lang = option;
-      element.setAttribute('aria-pressed', String(option === language()));
-      return element;
-    }),
-  );
-  group.setAttribute('aria-label', tr('Language', 'Idioma'));
-  return group;
+/** The ways to play, each with a line on what it is. */
+export function playScreen(app: AppContext): Screen {
+  const mode = (title: string, about: string, onclick: () => void, className: string) => {
+    const b = button('', onclick, `mode ${className}`);
+    b.append(h('strong', { textContent: title }), h('small', { textContent: about }));
+    return b;
+  };
+  return {
+    element: h(
+      'section',
+      { className: 'screen panel play-menu' },
+      h('h2', { textContent: tr('Play', 'Jogar') }),
+      h(
+        'div',
+        { className: 'mode-buttons' },
+        mode(tr('Solo', 'Solo'), tr('Pick a song and play it through', 'Escolha uma música e toque do começo ao fim'), () => app.go.songSelect(undefined, false), 'solo'),
+        mode(tr('Practice', 'Treino'), tr('Loop a part, slow it down', 'Repita um trecho, em velocidade menor'), () => app.go.songSelect(undefined, true), 'practice'),
+        mode(tr('Duel 1x1', 'Duelo 1x1'), tr('Challenge a friend online', 'Desafie um amigo online'), () => app.go.duelSetup(), 'duel-mode'),
+      ),
+      button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
+    ),
+    back: () => app.go.menu(),
+  };
 }
 
 /** Fullscreen hides the browser bars; on Android it also lets us lock the screen on its side. */
@@ -224,7 +226,7 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
             const notes = song.chart.tracks[difficulty] ?? [];
             const range = practiceControls?.range();
             const inRange = range ? notes.filter((n) => n.time >= range.start && n.time < range.end).length : notes.length;
-            count.textContent = inRange ? `${inRange} ${tr('notes', 'notas')}` : '—';
+            count.textContent = inRange ? `${inRange} ${tr('notes', 'notas')}` : '-';
             pick.disabled = inRange === 0;
           };
           refresh();
@@ -259,13 +261,13 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
     h('div', { className: 'split-panes' }, h('div', { className: 'pane library' }, list, addMusic), detail),
     loading,
     h('p', { className: 'message', textContent: message, role: 'status' }),
-    button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
+    button(tr('Back', 'Voltar'), () => app.go.play(), 'back'),
   );
 
   return {
     element: root,
     // On a narrow screen, Back first returns from the song to the list.
-    back: () => (root.classList.contains('show-detail') && window.matchMedia('(max-width: 599px)').matches ? showList() : app.go.menu()),
+    back: () => (root.classList.contains('show-detail') && window.matchMedia('(max-width: 599px)').matches ? showList() : app.go.play()),
     dispose: () => {
       // The next song list is built before this one is disposed, so only clear our own.
       if (reportUpload === report) reportUpload = null;
@@ -373,7 +375,7 @@ function practicePanel(song: Song) {
       Object.assign(practicePick, { start: p.start, end: p.end });
       changed();
     }, 'section');
-    b.title = `${p.name} · ${clock(p.start)}–${clock(p.end)}`;
+    b.title = `${p.name} · ${clock(p.start)}-${clock(p.end)}`;
     b.style.flexGrow = String(p.end - p.start);
     onChange.push(() => b.classList.toggle('in', p.end > practicePick.start + 0.01 && p.start < practicePick.end - 0.01));
     return b;
@@ -382,7 +384,7 @@ function practicePanel(song: Song) {
   /** Names the part by its sections, when the chart names them. */
   const label = () => {
     const at = (t: number) => parts.find((p) => t >= p.start - 0.01 && t < p.end - 0.01)?.name;
-    const times = `${clock(practicePick.start)}–${clock(practicePick.end)}`;
+    const times = `${clock(practicePick.start)}-${clock(practicePick.end)}`;
     if (!song.chart.sections?.length) return times;
     const from = at(practicePick.start);
     const to = at(practicePick.end - 0.02);
@@ -459,6 +461,8 @@ export function settingsScreen(app: AppContext): Screen {
     'section',
     { className: 'screen panel settings' },
     h('h2', { textContent: tr('Settings', 'Configurações') }),
+    h('div', { className: 'buttons settings-links' }, button(tr('Calibration', 'Calibração'), () => app.go.calibration(), 'calibrate'), button(tr('Controller', 'Controle'), () => app.go.controller(), 'controls')),
+    h('p', { className: 'hint settings-links-hint', textContent: tr('Calibration fixes audio delay; Controller remaps the keyboard or a guitar.', 'A calibração corrige o atraso do áudio; o controle muda as teclas do teclado ou da guitarra.') }),
     choice(tr('Neck', 'Braço'), NECK_STYLES, NECK_STYLE_NAMES, settings.neckStyle, (v) => (settings.neckStyle = v)),
     choice(tr('Notes', 'Notas'), NOTE_STYLES, NOTE_STYLE_NAMES, settings.noteStyle, (v) => (settings.noteStyle = v)),
     choice(tr('Star Power effect', 'Efeito do Star Power'), POWER_EFFECTS, POWER_EFFECT_NAMES, settings.powerEffect, (v) => (settings.powerEffect = v)),

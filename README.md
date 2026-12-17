@@ -1,19 +1,68 @@
+<div align="center">
+
+<img src="public/guitar.svg" alt="" width="96" height="96" />
+
 # RIFF RUSH
 
-A browser-based, five-fret rhythm game with a dark look. 100% static: no backend, no uploads, no bundled copyrighted music.
+**A free, open-source five-fret guitar rhythm game that runs in your browser.**
 
-## Run
+Play with a keyboard, a gamepad or a guitar controller · bring your own songs · duel a friend.
+
+[![Deploy](https://github.com/xXG4briel/riff-rush/actions/workflows/deploy.yml/badge.svg)](https://github.com/xXG4briel/riff-rush/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-purple.svg)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+**[▶ Play now](https://xxg4briel.github.io/riff-rush/)** · [Contributing](CONTRIBUTING.md) · [Decisions](docs/decisions/README.md) · [Report a bug](https://github.com/xXG4briel/riff-rush/issues/new/choose)
+
+</div>
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Quick start](#quick-start)
+- [How to play](#how-to-play)
+- [Songs](#songs)
+- [Duel 1x1](#duel-1x1)
+- [Tech stack](#tech-stack)
+- [Project layout](#project-layout)
+- [Deploy your own](#deploy-your-own)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License and credits](#license-and-credits)
+
+## Features
+
+- **Five lanes, sustains, chords, Star Power**, a rock meter and a 1x→4x multiplier (8x with Star Power).
+- **Tight sync:** the game clock is the audio clock, with a calibration screen for your setup.
+- **Your music:** drop an MP3/OGG and get an automatic chart in four difficulties, or load Clone Hero folders (`notes.chart` + `song.ogg`). Nothing is uploaded.
+- **Practice mode:** pick a section, slow it down.
+- **Duel 1x1** by link, peer to peer, with both highways side by side.
+- **Any input:** keyboard, gamepad, guitar controllers (with remapping) and touch on phones.
+- English and Brazilian Portuguese.
+
+## Quick start
 
 Requires Node 22.10+.
 
 ```sh
+git clone https://github.com/xXG4briel/riff-rush.git
+cd riff-rush
 npm install
-npm run dev      # local development
-npm test         # unit tests
-npm run build    # type-check and build into dist/
+npm run dev        # http://localhost:5173
 ```
 
-## Play
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm test` | Unit tests (Vitest) |
+| `npm run build` | Strict type-check and production build into `dist/` |
+| `npm run preview` | Serve the production build |
+
+The game runs fully without any configuration.
+
+## How to play
 
 | Action | Keyboard | Gamepad (default) |
 | --- | --- | --- |
@@ -37,12 +86,6 @@ Guitar controllers usually need remapping in **Controller**. Run **Calibration**
 - **Lamps:** the four bulbs on the right rail light up on the way to 2x, the four over the rock meter on the way to 4x, and past 4x they turn purple (right side at 40 hits, both sides at 50). A mistake takes 5 hits off the bulbs instead of all of them. While Star Power is on they turn cyan and show its energy, going out as it drains.
 - Ten hits in a row turn the coming notes into stars; five mistakes in a row get you booed. A note played too early or too late darkens the neck for a moment.
 
-## Duel 1x1
-
-**Duel 1x1** creates a room and a link to send to one opponent, with an optional password. The host picks one of their songs and the guest receives it if they do not have it; both play the same difficulty; the screen shows your highway and theirs side by side, and the most notes hit wins (score breaks a tie). If one fails, the other plays on to the end.
-
-The browsers connect directly (WebRTC, through [Trystero](https://github.com/dmotz/trystero)'s public relays), so each player can see the other's IP address. Some networks block direct connections. Scores are reported by each browser: this is for playing with friends, not for rankings. See [docs/multiplayer.md](docs/multiplayer.md).
-
 ## Songs
 
 The game ships with no music: add your own. In **Play**, the library is on the left and the picked song with its difficulties on the right (on a phone held upright, one after the other).
@@ -55,23 +98,63 @@ Everything is read locally. Added songs are kept in this browser (IndexedDB), so
 
 Star Power phrases (`S 2` events) are read from `notes.chart`; automatic charts mark their own. Not supported yet: `.mid` charts, separate audio stems, open notes and HOPO/tap notes. Open notes are skipped.
 
-## Deploy
+## Duel 1x1
 
-Pushing to `main` runs `.github/workflows/deploy.yml`. In the repository, set **Settings → Pages → Source** to **GitHub Actions**.
+**Duel 1x1** creates a room and a link to send to one opponent, with an optional password. The host picks one of their songs and the guest receives it if they do not have it; both play the same difficulty; the screen shows your highway and theirs side by side, and the most notes hit wins (score breaks a tie). If one fails, the other plays on to the end.
 
-## Layout
+The browsers connect directly (WebRTC, through [Trystero](https://github.com/dmotz/trystero)'s public relays), so each player can see the other's IP address. Some networks block direct connections. See [docs/multiplayer.md](docs/multiplayer.md).
+
+## Tech stack
+
+| | |
+| --- | --- |
+| Language and build | TypeScript (strict), Vite |
+| Highway | PixiJS (WebGL) |
+| Stage | three.js, built in code |
+| Audio and timing | Web Audio API: `AudioContext.currentTime` is the game clock |
+| Input | Keyboard, Gamepad API, touch |
+| Duel | WebRTC via Trystero |
+| Tests | Vitest |
+| Hosting | GitHub Pages via GitHub Actions |
+
+Why these: [docs/decisions](docs/decisions/README.md).
+
+## Project layout
 
 | Folder | Contents |
 | --- | --- |
 | `src/chart` | `.chart` / `song.ini` parsing, tick → seconds, automatic charts |
 | `src/game` | Judgement, scoring, session, calibration maths |
 | `src/audio` | Audio clock, sound effects |
-| `src/net` | 1x1 duel: protocol, invite link, connection |
+| `src/net` | Duel protocol, invite links, WebRTC connection |
 | `src/input` | Keyboard and Gamepad API |
 | `src/render` | PixiJS highway, neck styles and note skins |
+| `src/stage` | three.js band behind the highway |
 | `src/songs` | Loading songs from files, the saved library |
 | `src/ui` | Screens |
+| `tests/` | Unit tests |
+| `docs/` | Decision records, multiplayer study |
 
-## License
+## Deploy your own
+
+1. Fork the repository.
+2. **Settings → Pages → Source:** GitHub Actions. Every push to `main` runs `.github/workflows/deploy.yml` (tests, build, deploy).
+
+## Roadmap
+
+- [ ] A built-in song generated in code, so the game is playable with no files
+- [ ] `.mid` charts, HOPO/tap and open notes
+- [ ] Optional online features: sign-in, leaderboards, open rooms list
+- [ ] Duels with more than two players
+
+Ideas welcome in [issues](https://github.com/xXG4briel/riff-rush/issues).
+
+## Contributing
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: [SECURITY.md](SECURITY.md). Big changes: check the [decision records](docs/decisions/README.md) first.
+
+## License and credits
 
 [MIT](LICENSE). The license of the boo recording (`public/sounds/boo.mp3`) still has to be confirmed. The applause (`public/sounds/applause.mp3`) is ["Applause Crowd Cheering sound effect"](https://www.youtube.com/watch?v=barWV7RWkq0) by ParadoxMirror, used with the author's permission; it is not covered by the MIT license. The Oswald font is under the SIL Open Font License.
+
+RIFF RUSH is an independent project, not affiliated with any commercial rhythm game.

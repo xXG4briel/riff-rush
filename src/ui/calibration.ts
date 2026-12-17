@@ -76,7 +76,7 @@ export function calibrationScreen(app: AppContext): Screen {
       status,
       h('div', { className: 'buttons' }, start, tapButton, apply),
       current,
-      button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
+      button(tr('Back', 'Voltar'), () => app.go.settings(), 'back'),
     ),
     frame() {
       if (firstBeat === null) return;
@@ -96,7 +96,7 @@ export function calibrationScreen(app: AppContext): Screen {
     action({ action, down }) {
       if (down && action !== 'pause') tap();
     },
-    back: () => app.go.menu(),
+    back: () => app.go.settings(),
     dispose() {
       disposed = true;
       window.removeEventListener('keydown', onSpace);

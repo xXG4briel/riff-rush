@@ -172,7 +172,7 @@ export function controllerScreen(app: AppContext): Screen {
           app.save();
           stopListening();
         }),
-        button(tr('Back', 'Voltar'), () => app.go.menu(), 'back'),
+        button(tr('Back', 'Voltar'), () => app.go.settings(), 'back'),
       ),
     ),
     frame() {
@@ -230,7 +230,7 @@ export function controllerScreen(app: AppContext): Screen {
       }
     },
     back() {
-      if (!waiting) return app.go.menu();
+      if (!waiting) return app.go.settings();
       stopListening();
     },
     dispose() {

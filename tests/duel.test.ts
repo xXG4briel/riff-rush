@@ -145,7 +145,7 @@ describe('invite link', () => {
   });
 
   it('carries the song and difficulty as a hint', () => {
-    const invite = { room: newRoomId(), locked: false, song: 'Rock & Roll #1 — ação', difficulty: 'Hard' as const };
+    const invite = { room: newRoomId(), locked: false, song: 'Rock & Roll #1 - ação', difficulty: 'Hard' as const };
     const link = inviteLink('https://example.test/game/', invite);
     expect(parseInvite(new URL(link).hash)).toEqual(invite);
     expect(parseInvite(`#room=${invite.room}&level=Impossible`)).toEqual({ room: invite.room, locked: false });
