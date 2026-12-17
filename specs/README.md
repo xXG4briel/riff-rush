@@ -22,3 +22,4 @@ Large features only: a new screen, a new game mode, a change to the duel protoco
 
 | Spec | Status | Summary |
 |---|---|---|
+| [Load notes.mid charts, split audio and zip files](2026-12-17-midi-charts.md) | in-progress | Community charts with `notes.mid`, one audio file per instrument, `.opus` and `.zip` |

@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: by
 
 ## [Unreleased]
 
+### Added
+- Charts in `notes.mid` format, the one most community charts use, with their four guitar difficulties, Star Power and named sections.
+- Songs whose audio is split into one file per instrument are played with every part mixed together, in the library and in duels.
+- `.opus` audio files.
+- A chart `.zip` can be dropped or picked as it is, without unpacking it.
+
 ## 2026-12-17
 
 ### Added

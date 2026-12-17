@@ -2,18 +2,20 @@
 // loaded again on every visit. Nothing leaves the computer. Every failure is quiet:
 // without storage (private windows, full disk) the game simply forgets the songs.
 import { parseChartData } from '../net/songpack';
-import { audioContext } from '../audio/engine';
+import { decodeSongAudio } from './mix';
 import type { Song } from './library';
 
 const DB_NAME = 'riff-rush';
 const STORE = 'songs';
 
-interface StoredSong {
+export interface StoredSong {
   id: string;
   name: string;
   artist: string;
   chart: unknown;
+  /** The first audio file; with split audio, the others are in `stems`. */
   audio: Blob;
+  stems?: Blob[];
   addedAt: number;
 }
 
@@ -43,15 +45,28 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   });
 }
 
+/** A saved entry back into a song; null when it is broken. Entries saved before split audio have no `stems`. */
+export function fromStored({ id, name, artist, chart, audio, stems }: StoredSong): Song | null {
+  const parsed = parseChartData(chart);
+  if (!parsed || !(audio instanceof Blob)) return null;
+  const audioFiles = [audio, ...(Array.isArray(stems) ? stems.filter((s) => s instanceof Blob) : [])];
+  return { id, name, artist, chart: parsed, audioFiles, loadAudio: () => decodeSongAudio(audioFiles) };
+}
+
+/** A song as it is saved: the first audio file in `audio`, any others in `stems`. */
+export function toStored(song: Song, addedAt: number): StoredSong | null {
+  const [audio, ...stems] = song.audioFiles ?? [];
+  if (!audio) return null;
+  const entry: StoredSong = { id: song.id, name: song.name, artist: song.artist, chart: song.chart, audio, addedAt };
+  if (stems.length > 0) entry.stems = stems;
+  return entry;
+}
+
 /** Songs saved on earlier visits, oldest first. Broken entries are skipped. */
 export async function loadStoredSongs(): Promise<Song[]> {
   try {
     const stored = ((await run<StoredSong[]>('readonly', (store) => store.getAll() as IDBRequest<StoredSong[]>)) ?? []).sort((a, b) => a.addedAt - b.addedAt);
-    return stored.flatMap(({ id, name, artist, chart, audio }) => {
-      const parsed = parseChartData(chart);
-      if (!parsed || !(audio instanceof Blob)) return [];
-      return [{ id, name, artist, chart: parsed, audioFile: audio, loadAudio: async () => audioContext().decodeAudioData(await audio.arrayBuffer()) }];
-    });
+    return stored.flatMap((entry) => fromStored(entry) ?? []);
   } catch {
     return [];
   }
@@ -59,7 +74,7 @@ export async function loadStoredSongs(): Promise<Song[]> {
 
 /** Saves songs for the next visit. Songs without their audio file cannot be saved. */
 export async function storeSongs(songs: readonly Song[]): Promise<void> {
-  const keep = songs.filter((song) => song.audioFile);
+  const keep = songs.filter((song) => song.audioFiles?.length);
   if (keep.length === 0) return;
   try {
     // Asks the browser not to evict the library when space runs low.
@@ -67,8 +82,8 @@ export async function storeSongs(songs: readonly Song[]): Promise<void> {
     const now = Date.now();
     await run('readwrite', (store) => {
       keep.forEach((song, i) => {
-        const entry: StoredSong = { id: song.id, name: song.name, artist: song.artist, chart: song.chart, audio: song.audioFile!, addedAt: now + i };
-        store.put(entry);
+        const entry = toStored(song, now + i);
+        if (entry) store.put(entry);
       });
     });
   } catch {

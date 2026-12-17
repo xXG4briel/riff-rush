@@ -43,7 +43,7 @@ Play with a keyboard, a gamepad or a guitar controller · bring your own songs �
 | --- | --- |
 | **Gameplay** | Five lanes, sustains, chords, Star Power, a rock meter and a 1x→4x multiplier (8x with Star Power) |
 | **Tight sync** | The game clock is the audio clock, with a calibration screen for your setup |
-| **Your music** | Drop an MP3/OGG and get an automatic chart in four difficulties, or load Clone Hero folders (`notes.chart` + `song.ogg`). Nothing is uploaded |
+| **Your music** | Drop an MP3/OGG and get an automatic chart in four difficulties, or load Clone Hero charts (`notes.chart` or `notes.mid`, as a folder or a `.zip`). Nothing is uploaded |
 | **Practice** | Pick a section of the song and slow it down |
 | **Duel 1x1** | Send a link, play the same song peer to peer, both highways side by side |
 | **The stage** | A 3D band plays behind the highway, the crowd cheers and boos, or a spinning record on lighter devices |
@@ -121,11 +121,11 @@ The game ships with no music: add your own. In **Play**, the library is on the l
 
 **Just an audio file:** drag an MP3 or OGG onto the page, or use **Choose files**. The game detects the beats and generates the four difficulties. It follows the loudest attacks of the whole mix, so it plays less musically than a hand-made chart.
 
-**Hand-made charts:** drag a folder onto the page, or use **Choose folder**. Each folder needs `notes.chart` and `song.ogg` or `song.mp3`; `song.ini` is optional. A parent folder with several songs also works. On a phone, where folders cannot be picked, choose `song.ogg` + `notes.chart` (+ `song.ini`) together with **Choose files**.
+**Hand-made charts:** drag a folder or its `.zip` onto the page, or use **Choose folder** / **Choose files**. Each song needs `notes.chart` or `notes.mid` and its audio; `song.ini` is optional. The audio can be one file (`song.ogg`, `song.mp3`, `song.opus`...) or split into one file per instrument (`guitar`, `rhythm`, `bass`, `drums`, `vocals`...), which are played together. Community charts, such as those on Chorus Encore, usually come this way. A parent folder or a zip with several songs also works. On a phone, where folders cannot be picked, choose the `.zip`, or the chart and audio files together, with **Choose files**.
 
 Everything is read locally. Added songs are kept in this browser (IndexedDB), so they are already there on the next visit; **Remove from library** forgets one. Clearing the site data forgets them all.
 
-Star Power phrases (`S 2` events) are read from `notes.chart`; automatic charts mark their own. Not supported yet: `.mid` charts, separate audio stems, open notes and HOPO/tap notes. Open notes are skipped.
+Star Power phrases and named sections are read from both chart formats; automatic charts mark their own. Only the lead guitar part is played. Not supported yet: `.sng` packages, open notes and HOPO/tap notes. Open notes are skipped.
 
 ## Duel 1x1
 
@@ -172,7 +172,8 @@ Why these: [docs/decisions](docs/decisions/README.md).
 ## Roadmap
 
 - [ ] A built-in song generated in code, so the game is playable with no files
-- [ ] `.mid` charts, HOPO/tap and open notes
+- [x] `.mid` charts, split audio and `.zip` files
+- [ ] `.sng` packages, HOPO/tap and open notes
 - [ ] Optional online features: sign-in, leaderboards, open rooms list
 - [ ] Duels with more than two players
 

@@ -87,6 +87,7 @@ describe('.chart parser', () => {
 
 describe('song.ini', () => {
   it('reads keys case-insensitively from [song]', () => {
-    expect(parseSongIni('[Song]\nName = A = B\nARTIST=Me\ndelay = -20')).toEqual({ name: 'A = B', artist: 'Me', delay: -20 });
+    expect(parseSongIni('[Song]\nName = A = B\nARTIST=Me\ndelay = -20')).toEqual({ name: 'A = B', artist: 'Me', delay: -20, sustainCutoff: 0 });
+    expect(parseSongIni('[song]\nsustain_cutoff_threshold = 60').sustainCutoff).toBe(60);
   });
 });

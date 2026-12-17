@@ -6,7 +6,7 @@
 ## Prerequisites
 - Node 22.10 or newer and npm.
 - Chrome, Firefox or Edge.
-- A song to test with: any MP3/OGG you have the right to use, or a Clone Hero folder (`notes.chart` + `song.ogg`). The repository ships no music.
+- A song to test with: any MP3/OGG you have the right to use, or a Clone Hero chart (a folder or `.zip` with `notes.chart` or `notes.mid` and its audio). The repository ships no music.
 
 ## Steps
 1. Install the dependencies:

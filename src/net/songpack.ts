@@ -1,23 +1,27 @@
-// A song on the wire: [4-byte header length][JSON header: name, artist, chart][audio file].
+// A song on the wire: [4-byte header length][JSON header: name, artist, chart, parts][audio files].
+// `parts` lists the byte size of each audio file when the song is split by instrument;
+// without it the rest is one audio file, as older versions send.
 // The receiver is not trusted, so the chart is rebuilt field by field and anything odd is refused.
 import { DIFFICULTIES, type Chart, type Difficulty, type Note, type StarPhrase } from '../chart/types';
 
 export const MAX_SONG_BYTES = 60 * 1024 ** 2;
 const MAX_HEADER_BYTES = 8 * 1024 ** 2;
 const MAX_NOTES = 50_000;
+const MAX_PARTS = 16;
 
 export interface PackedSong {
   name: string;
   artist: string;
   chart: Chart;
-  audio: Blob;
+  /** One audio file, or one per instrument. */
+  audio: Blob[];
 }
 
-export function packSong(meta: { name: string; artist: string; chart: Chart }, audio: Blob): Blob {
-  const header = new TextEncoder().encode(JSON.stringify(meta));
+export function packSong(meta: { name: string; artist: string; chart: Chart }, audio: readonly Blob[]): Blob {
+  const header = new TextEncoder().encode(JSON.stringify(audio.length > 1 ? { ...meta, parts: audio.map((file) => file.size) } : meta));
   const length = new Uint8Array(4);
   new DataView(length.buffer).setUint32(0, header.length);
-  return new Blob([length, header, audio]);
+  return new Blob([length, header, ...audio]);
 }
 
 const number = (value: unknown, min = 0): value is number => typeof value === 'number' && Number.isFinite(value) && value >= min;
@@ -95,7 +99,18 @@ export function unpackSong(bytes: ArrayBuffer): PackedSong | null {
     if (header.name.length > 200 || header.artist.length > 200) return null;
     const chart = parseChartData(header.chart);
     if (!chart) return null;
-    return { name: header.name, artist: header.artist, chart, audio: new Blob([bytes.slice(4 + length)]) };
+    const start = 4 + length;
+    if (header.parts === undefined) return { name: header.name, artist: header.artist, chart, audio: [new Blob([bytes.slice(start)])] };
+    const parts = header.parts;
+    if (!list(parts, MAX_PARTS) || parts.length === 0 || !parts.every((size) => Number.isInteger(size) && (size as number) > 0)) return null;
+    if ((parts as number[]).reduce((a, b) => a + b, 0) !== bytes.byteLength - start) return null;
+    const audio: Blob[] = [];
+    let at = start;
+    for (const size of parts as number[]) {
+      audio.push(new Blob([bytes.slice(at, at + size)]));
+      at += size;
+    }
+    return { name: header.name, artist: header.artist, chart, audio };
   } catch {
     return null;
   }

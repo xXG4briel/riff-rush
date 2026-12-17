@@ -120,7 +120,7 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
   };
   reportUpload = report;
 
-  // Phones cannot pick folders, but picking song.ogg + notes.chart together works the same.
+  // Phones cannot pick folders, but picking a .zip, or the chart and audio files together, works the same.
   const filePicker = h('input', { type: 'file', multiple: true, hidden: true });
   filePicker.onchange = () => {
     if (filePicker.files?.length) void addSongs(app, filesFromInput(filePicker.files));
@@ -139,12 +139,12 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
       className: 'hint',
       textContent: touch
         ? tr(
-            'An MP3/OGG gets an automatic chart. For a chart, pick song.ogg + notes.chart (+ song.ini) together. Files stay on your device.',
-            'Um MP3/OGG ganha notas automáticas. Para usar um chart, escolha song.ogg + notes.chart (+ song.ini) juntos. Os arquivos ficam no seu aparelho.',
+            'An MP3/OGG gets an automatic chart. For a chart, pick its .zip, or notes.chart or notes.mid with its audio (+ song.ini) together. Files stay on your device.',
+            'Um MP3/OGG ganha notas automáticas. Para usar um chart, escolha o .zip dele, ou o notes.chart ou notes.mid com o áudio (+ song.ini) juntos. Os arquivos ficam no seu aparelho.',
           )
         : tr(
-            'Or drag an MP3 or a song folder onto this page. An MP3/OGG gets an automatic chart; folders need song.ogg / song.mp3 + notes.chart. Files stay on your computer.',
-            'Ou arraste um MP3 ou a pasta de uma música para esta página. Um MP3/OGG ganha notas automáticas; pastas precisam de song.ogg / song.mp3 + notes.chart. Os arquivos ficam no seu computador.',
+            'Or drag an MP3, a song folder or its .zip onto this page. An MP3/OGG gets an automatic chart; chart folders need notes.chart or notes.mid and their audio. Files stay on your computer.',
+            'Ou arraste um MP3, a pasta de uma música ou o .zip dela para esta página. Um MP3/OGG ganha notas automáticas; pastas de chart precisam do notes.chart ou notes.mid e do áudio. Os arquivos ficam no seu computador.',
           ),
     }),
     filePicker,
@@ -176,7 +176,7 @@ export function songSelectScreen(app: AppContext, message = '', practice?: boole
       detail.replaceChildren(
         h('h3', { textContent: tr('How it works', 'Como funciona') }),
         h('p', { textContent: tr('Add any MP3 or OGG from your device: RIFF RUSH listens to it and builds the notes for you.', 'Adicione qualquer MP3 ou OGG do seu aparelho: o RIFF RUSH escuta a música e cria as notas para você.') }),
-        h('p', { textContent: tr('Have charts in Clone Hero format? Add the folder (song.ogg + notes.chart) for hand-made notes.', 'Tem charts no formato Clone Hero? Adicione a pasta (song.ogg + notes.chart) para usar notas feitas à mão.') }),
+        h('p', { textContent: tr('Have charts in Clone Hero format? Add the folder or its .zip (notes.chart or notes.mid) for hand-made notes.', 'Tem charts no formato Clone Hero? Adicione a pasta ou o .zip (notes.chart ou notes.mid) para usar notas feitas à mão.') }),
         h('p', { className: 'hint', textContent: tr('Your songs are kept in this browser, so next time they are already here.', 'Suas músicas ficam guardadas neste navegador, então na próxima vez elas já estarão aqui.') }),
       );
       return;

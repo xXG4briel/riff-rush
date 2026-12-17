@@ -211,16 +211,38 @@ describe('song transfer', () => {
 
   it('survives the trip with chart and audio intact', async () => {
     const audio = new Blob([new Uint8Array([1, 2, 3, 4])]);
-    const packed = unpackSong(await bytes(packSong({ name: 'N', artist: 'A', chart }, audio)));
+    const packed = unpackSong(await bytes(packSong({ name: 'N', artist: 'A', chart }, [audio])));
     expect(packed?.chart).toEqual(chart);
     expect(packed?.name).toBe('N');
-    expect(new Uint8Array(await packed!.audio.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(packed!.audio).toHaveLength(1);
+    expect(new Uint8Array(await packed!.audio[0]!.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
     expect(chartHash(packed!.chart.tracks.Hard!)).toBe(chartHash(chart.tracks.Hard));
+  });
+
+  it('keeps a song split by instrument in its parts', async () => {
+    const parts = [new Blob([new Uint8Array([1, 2])]), new Blob([new Uint8Array([3])]), new Blob([new Uint8Array([4, 5, 6])])];
+    const packed = unpackSong(await bytes(packSong({ name: 'N', artist: 'A', chart }, parts)));
+    const contents = await Promise.all(packed!.audio.map(async (part) => [...new Uint8Array(await part.arrayBuffer())]));
+    expect(contents).toEqual([[1, 2], [3], [4, 5, 6]]);
+  });
+
+  it('refuses parts that do not add up to the audio sent', async () => {
+    const header = (parts: unknown) => new TextEncoder().encode(JSON.stringify({ name: 'N', artist: 'A', chart, parts }));
+    const wire = (parts: unknown, audio: number[]) => {
+      const h = header(parts);
+      const length = new Uint8Array(4);
+      new DataView(length.buffer).setUint32(0, h.length);
+      return new Blob([length, h, new Uint8Array(audio)]).arrayBuffer();
+    };
+    expect(unpackSong(await wire([2, 2], [1, 2, 3]))).toBeNull();
+    expect(unpackSong(await wire([3, 0], [1, 2, 3]))).toBeNull();
+    expect(unpackSong(await wire('3', [1, 2, 3]))).toBeNull();
+    expect(unpackSong(await wire([1, 2], [1, 2, 3]))?.audio).toHaveLength(2);
   });
 
   it('refuses malformed or hostile songs', async () => {
     const audio = new Blob([new Uint8Array([1])]);
-    const pack = (c: unknown) => bytes(packSong({ name: 'N', artist: 'A', chart: c as typeof chart }, audio));
+    const pack = (c: unknown) => bytes(packSong({ name: 'N', artist: 'A', chart: c as typeof chart }, [audio]));
     expect(unpackSong(new ArrayBuffer(2))).toBeNull();
     expect(unpackSong(await pack({ ...chart, resolution: 'x' }))).toBeNull();
     expect(unpackSong(await pack({ ...chart, tracks: { Hard: [note(2, 1), note(1, 1)] } }))).toBeNull();

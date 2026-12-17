@@ -94,7 +94,7 @@ function songDrop(app: AppContext, onAdded: (songs: Song[]) => void, title = tr(
       button(tr('Choose MP3', 'Escolher MP3'), () => files.click()),
       button(tr('Choose folder', 'Escolher pasta'), () => folder.click()),
     ),
-    h('p', { className: 'hint', textContent: tr('…or drop an MP3 or a song folder anywhere on this screen.', '…ou solte um MP3 ou a pasta de uma música em qualquer lugar desta tela.') }),
+    h('p', { className: 'hint', textContent: tr('…or drop an MP3, a song folder or a .zip anywhere on this screen.', '…ou solte um MP3, a pasta de uma música ou um .zip em qualquer lugar desta tela.') }),
     bar.element,
     status,
     files,
@@ -135,7 +135,7 @@ export function songRef(song: Song, difficulty: Difficulty): SongRef {
     name: song.name,
     artist: song.artist,
     hash: chartHash(song.chart.tracks[difficulty] ?? []),
-    ...(song.audioFile && { size: song.audioFile.size }),
+    ...(song.audioFiles?.length && { size: song.audioFiles.reduce((total, file) => total + file.size, 0) }),
   };
 }
 
@@ -527,12 +527,12 @@ function lobbyScreen(app: AppContext, duel: Duel, link = ''): Screen {
 
   // Host: the guest asked for the song.
   duel.onWant = () => {
-    if (!song?.audioFile || !duel.rules || sending) return;
+    if (!song?.audioFiles?.length || !duel.rules || sending) return;
     sending = true;
     const label = tr('Sending the song to your opponent…', 'Enviando a música para o oponente…');
     transferStatus.textContent = '';
     transfer.show(label, 0);
-    const file = packSong({ name: song.name, artist: song.artist, chart: song.chart }, song.audioFile);
+    const file = packSong({ name: song.name, artist: song.artist, chart: song.chart }, song.audioFiles);
     duel
       .offer(file, (fraction) => transfer.show(label, fraction))
       .then(
