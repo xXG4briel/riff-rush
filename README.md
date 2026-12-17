@@ -14,6 +14,10 @@ Play with a keyboard, a gamepad or a guitar controller · bring your own songs �
 
 **[▶ Play now](https://xxg4briel.github.io/riff-rush/)** · [Contributing](CONTRIBUTING.md) · [Decisions](docs/decisions/README.md) · [Report a bug](https://github.com/xXG4briel/riff-rush/issues/new/choose)
 
+<br />
+
+<img src="docs/images/gameplay.jpg" alt="A song in play: the highway with coloured notes, the score at 3x and the band on stage behind" width="820" />
+
 </div>
 
 ---
@@ -21,6 +25,7 @@ Play with a keyboard, a gamepad or a guitar controller · bring your own songs �
 ## Contents
 
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [How to play](#how-to-play)
 - [Songs](#songs)
@@ -34,13 +39,37 @@ Play with a keyboard, a gamepad or a guitar controller · bring your own songs �
 
 ## Features
 
-- **Five lanes, sustains, chords, Star Power**, a rock meter and a 1x→4x multiplier (8x with Star Power).
-- **Tight sync:** the game clock is the audio clock, with a calibration screen for your setup.
-- **Your music:** drop an MP3/OGG and get an automatic chart in four difficulties, or load Clone Hero folders (`notes.chart` + `song.ogg`). Nothing is uploaded.
-- **Practice mode:** pick a section, slow it down.
-- **Duel 1x1** by link, peer to peer, with both highways side by side.
-- **Any input:** keyboard, gamepad, guitar controllers (with remapping) and touch on phones.
-- English and Brazilian Portuguese.
+| | |
+| --- | --- |
+| **Gameplay** | Five lanes, sustains, chords, Star Power, a rock meter and a 1x→4x multiplier (8x with Star Power) |
+| **Tight sync** | The game clock is the audio clock, with a calibration screen for your setup |
+| **Your music** | Drop an MP3/OGG and get an automatic chart in four difficulties, or load Clone Hero folders (`notes.chart` + `song.ogg`). Nothing is uploaded |
+| **Practice** | Pick a section of the song and slow it down |
+| **Duel 1x1** | Send a link, play the same song peer to peer, both highways side by side |
+| **The stage** | A 3D band plays behind the highway, the crowd cheers and boos, or a spinning record on lighter devices |
+| **Any input** | Keyboard, gamepad, guitar controllers (with remapping) and touch on phones |
+| **Your way** | Neck and note styles, Star Power effects, dark or light menus, English or Brazilian Portuguese |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/star-power.jpg" alt="Star Power on: cyan notes, 8x multiplier and the band lit in blue" /></td>
+    <td width="50%"><img src="docs/images/settings.png" alt="Settings beside a sample highway that previews the chosen style" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Star Power</b>: notes turn cyan and the multiplier doubles</td>
+    <td align="center"><b>Settings</b>: a sample highway previews every style</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/menu.png" alt="Main menu with the RIFF RUSH logo" /></td>
+    <td width="50%"><img src="docs/images/duel.png" alt="Duel setup: song, difficulty and an optional password" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Main menu</b></td>
+    <td align="center"><b>Duel 1x1</b>: pick a song, send the link</td>
+  </tr>
+</table>
 
 ## Quick start
 
@@ -151,10 +180,27 @@ Ideas welcome in [issues](https://github.com/xXG4briel/riff-rush/issues).
 
 ## Contributing
 
-Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: [SECURITY.md](SECURITY.md). Big changes: check the [decision records](docs/decisions/README.md) first.
+RIFF RUSH is made in the open and every kind of help is welcome, big or small:
+
+| You can | How |
+| --- | --- |
+| Fix a bug | Pick an [open issue](https://github.com/xXG4briel/riff-rush/issues) or one you found, and open a pull request |
+| Improve something | Gameplay feel, performance, menus, accessibility, phone support |
+| Translate | Every text sits next to its translation (`tr('Play', 'Jogar')`), so a fix is one line |
+| Make charts | Test charts in the Clone Hero format and report songs that play badly |
+| Suggest an idea | Open a [feature request](https://github.com/xXG4briel/riff-rush/issues/new/choose) |
+| Report a problem | Open a [bug report](https://github.com/xXG4briel/riff-rush/issues/new/choose) with your browser and input device |
+
+First time? Read [CONTRIBUTING.md](CONTRIBUTING.md): setup takes a minute (`npm install && npm run dev`). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues go to [SECURITY.md](SECURITY.md), not to public issues. For a big change, check the [decision records](docs/decisions/README.md) and open an issue first so we can agree on the approach.
 
 ## License and credits
 
-[MIT](LICENSE). The license of the boo recording (`public/sounds/boo.mp3`) still has to be confirmed. The applause (`public/sounds/applause.mp3`) is ["Applause Crowd Cheering sound effect"](https://www.youtube.com/watch?v=barWV7RWkq0) by ParadoxMirror, used with the author's permission; it is not covered by the MIT license. The Oswald font is under the SIL Open Font License.
+The code is under the [MIT License](LICENSE). These assets are not covered by it:
+
+| Asset | Source | Terms |
+| --- | --- | --- |
+| Applause (`public/sounds/applause.mp3`) | ["Applause Crowd Cheering sound effect"](https://www.youtube.com/watch?v=barWV7RWkq0) by ParadoxMirror | Used with the author's permission |
+| Boo (`public/sounds/boo.mp3`) | ["Crowd Booing with a Boo You Suck! at the End \| Funny"](https://www.youtube.com/watch?v=WVvAASu-moA) by #SeekingTheTruth JoshWhoX | License still to be confirmed |
+| Oswald font | [Oswald](https://fonts.google.com/specimen/Oswald) by Vernon Adams and contributors | SIL Open Font License |
 
 RIFF RUSH is an independent project, not affiliated with any commercial rhythm game.
