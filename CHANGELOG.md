@@ -14,4 +14,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: by
 
 ### Changed
 - Calibration and Controller moved into **Settings**.
+- Automatic charts follow the melody: each note's lane comes from its pitch compared with the notes around it, so a climbing riff moves right instead of staying in one lane.
+- Automatic charts skip ghost notes, cymbal wash and noise over a chord that is still ringing, so the notes match the riff you hear.
 - The page title and on-screen texts use plain hyphens instead of dashes.
